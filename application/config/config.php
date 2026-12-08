@@ -327,6 +327,8 @@ $config['cache_query_string'] = FALSE;
 |
 */
 $config['encryption_key'] = '';
+$config['spt_document_token_key'] = 'c6000a7e04ca167fa724e08e236d51bf55a89cdd66bfd274a2c92ab04c6b9a4c';
+$config['spt_document_token_key'] = 'c6000a7e04ca167fa724e08e236d51bf55a89cdd66bfd274a2c92ab04c6b9a4c';
 
 /*
 |--------------------------------------------------------------------------

@@ -50,5 +50,11 @@ defined('BASEPATH') or exit('No direct script access allowed');
 |		my-controller/my-method	-> my_controller/my_method
 */
 $route['default_controller'] = 'auth';
+$route['spt-public'] = 'spt_public/index';
+$route['spt-public/document'] = 'spt_public/document';
+$route['spt-public/document-file'] = 'spt_public/document_file';
+$route['spt-public/bundle'] = 'spt_public/bundle';
+$route['spt-public/bundle-file'] = 'spt_public/bundle_file';
+$route['spt-public/bundle-download'] = 'spt_public/bundle_download';
 $route['404_override'] = '';
 $route['translate_uri_dashes'] = FALSE;

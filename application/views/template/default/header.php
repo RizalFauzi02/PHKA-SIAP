@@ -19,6 +19,66 @@
     <link href="<?= base_url('assets/app-assets/Bootstrap 4/Template/layout_1/LTR/default/full/') ?>assets/css/colors.min.css" rel="stylesheet" type="text/css">
     <!-- /global stylesheets -->
 
+    <style>
+        .spt-notification-dropdown {
+            width: 360px;
+            max-width: calc(100vw - 30px);
+            max-height: 420px;
+            overflow-y: auto;
+        }
+
+        .spt-notification-nav {
+            position: relative;
+        }
+
+        .spt-notification-nav .no-caret::after {
+            display: none;
+        }
+
+        .spt-notification-link {
+            display: block !important;
+            white-space: normal;
+            border-bottom: 1px solid #eee;
+        }
+
+        .spt-notification-message,
+        .spt-notification-time {
+            display: block !important;
+            width: 100%;
+        }
+
+        .spt-notification-title {
+            width: 100%;
+            font-size: 15px;
+            font-weight: 600;
+            line-height: 1.35;
+        }
+
+        .spt-notification-message {
+            margin-top: .25rem;
+            font-size: 14px;
+            line-height: 1.4;
+        }
+
+        .spt-notification-time {
+            margin-top: .35rem;
+            font-size: 13px;
+            line-height: 1.35;
+        }
+
+        .spt-notification-link:last-child {
+            border-bottom: 0;
+        }
+
+        .spt-notification-link.is-unread {
+            background: #f0f7ff;
+        }
+
+        .spt-notification-empty {
+            white-space: normal;
+        }
+    </style>
+
     <!-- SweetAlert2 -->
     <link rel="stylesheet" href="<?= base_url('assets/app-assets/'); ?>sweetalert2/dist/notiflix-2.6.0.min.css">
     <script src="<?= base_url('assets/app-assets/'); ?>sweetalert2/dist/notiflix-2.6.0.min.js"></script>
@@ -102,7 +162,19 @@
             <span class="badge bg-dark ml-md-3 mr-md-auto" id="realTimeClock" style="font-size: 1.2rem; padding: 10px 15px; display: inline-block;">Loading...</span>
 
 
-            <ul class="navbar-nav">
+            <ul class="navbar-nav align-items-md-center">
+                <li class="nav-item dropdown mr-md-2 spt-notification-nav">
+                    <a href="#" class="navbar-nav-link dropdown-toggle no-caret" data-toggle="dropdown" aria-label="Notifikasi SPT" aria-haspopup="true" aria-expanded="false">
+                        <i class="icon-bell3"></i>
+                        <span id="sptNavbarNotificationCount" class="badge badge-danger badge-pill position-absolute" style="display: none; top: 4px; right: 0;">0</span>
+                    </a>
+                    <div id="sptNavbarNotificationDropdown" class="dropdown-menu dropdown-menu-right spt-notification-dropdown p-0">
+                        <div class="dropdown-item-text font-weight-semibold border-bottom">Notifikasi SPT</div>
+                        <div id="sptNavbarNotificationList">
+                            <div class="dropdown-item-text text-muted spt-notification-empty">Tidak ada notifikasi baru.</div>
+                        </div>
+                    </div>
+                </li>
                 <li class="nav-item dropdown dropdown-user">
                     <a href="#" class="navbar-nav-link d-flex align-items-center dropdown-toggle" data-toggle="dropdown">
                         <!-- <img src="<?= base_url('assets/app-assets/img/profile/') . $profile['profile']; ?>" class="rounded-circle mr-2" height="34" alt=""> -->
@@ -132,3 +204,249 @@
         </div>
     </div>
     <!-- /main navbar -->
+
+    <audio id="sptNotificationSound" preload="auto">
+        <source src="<?= base_url('assets/app-assets/notif.mp3'); ?>" type="audio/mpeg">
+    </audio>
+
+    <script>
+        $(function() {
+            var shownSptNotificationIds = {};
+            var lastSptNotificationSoundAt = 0;
+            var sptNotificationSoundInterval = 5 * 1000;
+            var sptNotificationUrls = {
+                unread: '<?= base_url('spt_notifications/unread'); ?>',
+                markRead: '<?= base_url('spt_notifications/mark_read'); ?>',
+                spt: '<?= base_url('spt'); ?>'
+            };
+
+            function playSptNotificationSoundIfNeeded(unreadCount) {
+                if (unreadCount < 1) {
+                    lastSptNotificationSoundAt = 0;
+                    return;
+                }
+
+                var now = Date.now();
+                if (lastSptNotificationSoundAt > 0 && now - lastSptNotificationSoundAt < sptNotificationSoundInterval) {
+                    return;
+                }
+
+                var sound = document.getElementById('sptNotificationSound');
+                if (!sound) {
+                    return;
+                }
+
+                lastSptNotificationSoundAt = now;
+                sound.currentTime = 0;
+                var playAttempt = sound.play();
+                if (playAttempt && typeof playAttempt.catch === 'function') {
+                    playAttempt.catch(function() {
+                        // Autoplay dapat diblokir browser sebelum ada interaksi user.
+                    });
+                }
+            }
+
+            function formatSptNotificationDate(value) {
+                if (!value) {
+                    return 'Waktu tidak diketahui';
+                }
+
+                var date = new Date(String(value).replace(' ', 'T'));
+                if (isNaN(date.getTime())) {
+                    return 'Waktu tidak diketahui';
+                }
+
+                var seconds = Math.floor((Date.now() - date.getTime()) / 1000);
+                if (seconds < 60) {
+                    return 'Baru saja';
+                }
+
+                var minutes = Math.floor(seconds / 60);
+                if (minutes < 60) {
+                    return minutes + ' menit yang lalu';
+                }
+
+                var hours = Math.floor(minutes / 60);
+                if (hours < 24) {
+                    return hours + ' jam yang lalu';
+                }
+
+                var days = Math.floor(hours / 24);
+                if (days === 1) {
+                    return 'Kemarin';
+                }
+
+                if (days < 7) {
+                    return days + ' hari yang lalu';
+                }
+
+                return date.toLocaleDateString('id-ID', {
+                    day: '2-digit',
+                    month: '2-digit',
+                    year: 'numeric'
+                });
+            }
+
+            function updateSptNotificationTimes() {
+                $('#sptNavbarNotificationList .spt-notification-link').each(function() {
+                    var item = $(this);
+                    item.find('.spt-notification-time').text(
+                        formatSptNotificationDate(item.attr('data-created-at'))
+                    );
+                });
+            }
+
+            function updateSptNotificationBadge(count) {
+                var badge = $('#sptNavbarNotificationCount');
+                badge.text(count > 99 ? '99+' : count);
+                badge.toggle(count > 0);
+            }
+
+            function getSptNotificationIcon(eventType) {
+                var icons = {
+                    spt_baru: { name: 'icon-book', color: 'text-primary' },
+                    spt_acc: { name: 'icon-checkmark-circle', color: 'text-success' },
+                    spt_follow_up: { name: 'icon-checkmark-circle', color: 'text-success' },
+                    catatan_baru: { name: 'icon-comments', color: 'text-info' },
+                    catatan_diubah: { name: 'icon-pencil', color: 'text-warning' },
+                    catatan_dihapus: { name: 'icon-trash', color: 'text-danger' }
+                };
+
+                return icons[eventType] || { name: 'icon-bell3', color: 'text-secondary' };
+            }
+
+            function renderSptNotifications(notifications) {
+                var list = $('#sptNavbarNotificationList');
+                list.empty();
+
+                if (!notifications.length) {
+                    list.append('<div class="dropdown-item-text text-muted spt-notification-empty">Tidak ada notifikasi baru.</div>');
+                    return;
+                }
+
+                notifications.forEach(function(notification) {
+                    var item = $('<a href="#" class="dropdown-item spt-notification-link is-unread"></a>');
+                    var icon = getSptNotificationIcon(notification.event_type);
+                    var titleRow = $('<div class="d-flex align-items-center spt-notification-title"></div>');
+                    item.attr('data-notification-id', notification.id_notifikasi);
+                    item.attr('data-spt-id', notification.id_spt);
+                    item.attr('data-event-type', notification.event_type || '');
+                    item.attr('data-event-key', notification.event_key || '');
+                    item.attr('data-created-at', notification.created_at || '');
+                    titleRow.append($('<i class="mr-2"></i>').addClass(icon.name).addClass(icon.color));
+                    titleRow.append($('<strong class="d-block"></strong>').text(notification.title || 'Notifikasi SPT'));
+                    item.append(titleRow);
+                    var messageRow = $('<span class="small spt-notification-message"></span>');
+                    if (
+                        notification.event_type === 'catatan_baru'
+                        || notification.event_type === 'spt_acc'
+                        || notification.event_type === 'spt_follow_up'
+                        || notification.event_type === 'spt_edit_access'
+                        || notification.event_type === 'spt_patient_revision_access'
+                        || notification.event_type === 'spt_patient_revision_completed'
+                    ) {
+                        messageRow.text(notification.message || 'Ada perubahan pada SPT.');
+                    } else if (notification.event_type === 'spt_baru') {
+                        messageRow.append(document.createTextNode('Data SPT baru ditambahkan oleh: '));
+                        messageRow.append($('<strong></strong>').text(notification.notification_nama_perawat || 'tidak diketahui'));
+                        messageRow.append(document.createTextNode(' - '));
+                        messageRow.append($('<strong></strong>').text(notification.notification_actor_name || 'user'));
+                    } else if (notification.event_type === 'catatan_diubah' || notification.event_type === 'catatan_dihapus') {
+                        messageRow.text(
+                            (notification.message || 'Catatan SPT diperbarui')
+                            + ' pada pasien: '
+                            + (notification.notification_patient_name || 'tidak diketahui')
+                        );
+                    } else {
+                        messageRow.text(notification.message || 'Ada perubahan pada SPT.');
+                    }
+                    item.append(messageRow);
+                    item.append($('<small class="text-muted d-block mt-1 spt-notification-time"></small>').text(formatSptNotificationDate(notification.created_at)));
+                    list.append(item);
+                });
+            }
+
+            function pollSptNotifications() {
+                $.ajax({
+                    url: sptNotificationUrls.unread,
+                    type: 'GET',
+                    dataType: 'json',
+                    cache: false
+                }).done(function(response) {
+                    if (!response.success) {
+                        return;
+                    }
+
+                    var notifications = response.notifications || [];
+                    updateSptNotificationBadge(notifications.length);
+                    renderSptNotifications(notifications);
+                    updateSptNotificationTimes();
+                    playSptNotificationSoundIfNeeded(notifications.length);
+
+                    notifications.forEach(function(notification) {
+                        shownSptNotificationIds[notification.id_notifikasi] = true;
+                    });
+                });
+            }
+
+            function getSptNotificationTarget(item) {
+                var eventType = item.attr('data-event-type') || '';
+                var eventKey = String(item.attr('data-event-key') || '');
+                var parts = eventKey.split(':');
+                var target = {
+                    idSpt: item.attr('data-spt-id') || '',
+                    eventType: eventType,
+                    idCatatan: ''
+                };
+
+                if (eventType.indexOf('catatan_') === 0) {
+                    if (parts[1] === 'catatan') {
+                        target.idCatatan = parts[2] || '';
+                    } else if (parts[3]) {
+                        target.idCatatan = parts[3];
+                    }
+                }
+
+                return target;
+            }
+
+            $('#sptNavbarNotificationList').on('click', '.spt-notification-link', function(e) {
+                e.preventDefault();
+
+                var item = $(this);
+                var notificationId = item.data('notification-id');
+                var target = getSptNotificationTarget(item);
+                var onSptPage = /\/spt(?:\/|$)/i.test(window.location.pathname)
+                    && !/\/spt_notifications(?:\/|$)/i.test(window.location.pathname);
+
+                $.ajax({
+                    url: sptNotificationUrls.markRead,
+                    type: 'POST',
+                    dataType: 'json',
+                    data: { id_notifikasi: notificationId }
+                }).always(function() {
+                    if (onSptPage && typeof window.focusSptNotification === 'function') {
+                        window.focusSptNotification(target);
+                        return;
+                    }
+
+                    var targetUrl = sptNotificationUrls.spt
+                        + '?id_spt=' + encodeURIComponent(target.idSpt)
+                        + '&event_type=' + encodeURIComponent(target.eventType);
+
+                    if (target.idCatatan) {
+                        targetUrl += '&id_catatan=' + encodeURIComponent(target.idCatatan);
+                    }
+
+                    window.location.href = targetUrl;
+                });
+            });
+
+            $('.spt-notification-nav').on('show.bs.dropdown', function() {
+                updateSptNotificationTimes();
+            });
+
+            pollSptNotifications();
+            window.setInterval(pollSptNotifications, 5000);
+        });
+    </script>

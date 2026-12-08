@@ -115,6 +115,13 @@
                             <li class="nav-item"><a href="<?= base_url('users/superadmin/m_lap_log_wa'); ?>" class="nav-link <?= $linkSuperAdminLap['linkLapLog']; ?>">Laporan History Log WhatsApp</a></li>
                         </ul>
                     </li>
+                    <li class="nav-item-divider"></li>
+                    <li class="nav-item">
+                        <a href="<?= base_url('spt'); ?>" class="nav-link">
+                            <i class="icon-book"></i>
+                            <span> SPT </span>
+                        </a>
+                    </li>
                 <?php } elseif ($_SESSION['is_role'] == 2) { ?>
                     <!-- ADMIN -->
                     <li class="nav-item">
@@ -149,6 +156,13 @@
                             </span>
                         </a>
                     </li>
+                    <li class="nav-item-divider"></li>
+                    <li class="nav-item">
+                        <a href="<?= base_url('spt'); ?>" class="nav-link">
+                            <i class="icon-book"></i>
+                            <span> SPT </span>
+                        </a>
+                    </li>
                 <?php } elseif ($_SESSION['is_role'] == 3) { ?>
                     <!-- PERAWAT -->
                     <li class="nav-item">
@@ -181,6 +195,13 @@
                             <span>
                                 Status Pengiriman Whatsapp
                             </span>
+                        </a>
+                    </li>
+                    <li class="nav-item-divider"></li>
+                    <li class="nav-item">
+                        <a href="<?=  base_url('spt') ?>" class="nav-link">
+                            <i class="icon-book"></i>
+                            <span> SPT </span>
                         </a>
                     </li>
                 <?php } elseif ($_SESSION['is_role'] == 4) { ?>
