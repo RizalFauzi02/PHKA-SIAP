@@ -395,6 +395,12 @@
                                 && !$showEditHistory
                                 && !empty($row['edit_access_active'])
                                 && ($row['edit_access_type'] ?? '') === 'data_pasien'; ?>
+                            <?php $showPatientRevisionCostNotice = $isRole === 3
+                                && !$showEditHistory
+                                && ($row['edit_type'] ?? '') === 'data_pasien'
+                                && ($row['edit_status'] ?? '') === 'completed'
+                                && ($row['status_spt'] ?? '') === 'Menunggu'
+                                && ($row['status_biaya'] ?? '') !== 'Selesai'; ?>
                             <?php $perkiraanBiayaTotal = $row['perkiraan_biaya_total'] ?? null; ?>
                             <?php $showCostNotice = in_array($isRole, [1, 2], true)
                                 && !$showEditHistory
@@ -450,6 +456,10 @@
                                 <?php if ($showPatientRevisionNotice) { ?>
                                 <td class="spt-document-cell spt-patient-revision-document-cell">
                                     <span class="font-weight-bold spt-patient-revision-text">Silahkan segera lakukan perubahaan data pasien.</span>
+                                </td>
+                                <?php } elseif ($showPatientRevisionCostNotice) { ?>
+                                <td class="spt-document-cell">
+                                    <span class="font-weight-bold">Menunggu Biaya Di Update oleh Admin.</span>
                                 </td>
                                 <?php } elseif ($showCostNotice) { ?>
                                 <td class="spt-document-cell spt-cost-notice-document-cell">
@@ -633,9 +643,15 @@
                                 <?php } elseif ($isRole === 3) { ?>
                                     <td class="spt-action-column spt-action-cell<?= $actionColumnVisible ? '' : ' d-none'; ?>">
                                         <div class="d-flex align-items-center spt-action-buttons">
-                                            <button type="button" class="btn btn-sm btn-outline-primary spt-view-detail" data-id-spt="<?= (int) $row['id_spt']; ?>" title="Lihat Detail SPT" aria-label="Lihat Detail SPT">
-                                                <i class="icon-eye"></i>
-                                            </button>
+                                            <?php if ($showPatientRevisionNotice) { ?>
+                                                <button type="button" class="btn btn-sm btn-outline-secondary" disabled aria-disabled="true" title="Gunakan ikon pensil untuk mengubah data pasien" aria-label="Detail SPT dinonaktifkan saat revisi data pasien">
+                                                    <i class="icon-eye"></i>
+                                                </button>
+                                            <?php } else { ?>
+                                                <button type="button" class="btn btn-sm btn-outline-primary spt-view-detail" data-id-spt="<?= (int) $row['id_spt']; ?>" title="Lihat Detail SPT" aria-label="Lihat Detail SPT">
+                                                    <i class="icon-eye"></i>
+                                                </button>
+                                            <?php } ?>
                                             <?php if (!$isEditHistory && ($row['status_spt'] ?? '') === 'Draft') { ?>
                                                 <button type="button" class="btn btn-sm btn-outline-warning spt-edit-draft" data-id-spt="<?= (int) $row['id_spt']; ?>" title="Edit Draft SPT" aria-label="Edit Draft SPT">
                                                     <i class="icon-pencil7"></i>
@@ -966,10 +982,12 @@ foreach (($spt ?? []) as $sptRow) {
             'user'   => $note['username'] ?? 'User',
             'name'   => $note['nama_catatan'] ?? '',
             'text'   => $note['catatan'],
+            'createdAt' => $note['created_at'] ?? null,
             'date'   => !empty($note['updated_at'])
                 ? date('d-m-Y H:i', strtotime($note['updated_at']))
                 : (!empty($note['created_at']) ? date('d-m-Y H:i', strtotime($note['created_at'])) : '-'),
-            'edited' => !empty($note['updated_at']),
+            'edited' => !empty($note['updated_at'])
+                && (string) $note['updated_at'] !== (string) ($note['created_at'] ?? ''),
             'deleted' => ($note['NA'] ?? 'N') === 'Y'
         ];
     }

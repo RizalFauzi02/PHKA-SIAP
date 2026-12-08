@@ -9,6 +9,7 @@ class M_spt_notifications extends CI_Model
     public function notifySptOwner($idSpt, $actorUserId, $eventType, $title, $message, $eventKey)
     {
         try {
+            $now = date('Y-m-d H:i:s');
             $owner = $this->db
                 ->select('inp_spt.created_by')
                 ->from('inp_spt')
@@ -24,8 +25,8 @@ class M_spt_notifications extends CI_Model
 
             $this->db->query(
                 'INSERT INTO `spt_notifications`
-                    (`recipient_user_id`, `actor_user_id`, `id_spt`, `event_key`, `event_type`, `title`, `message`)
-                 VALUES (?, ?, ?, ?, ?, ?, ?)
+                    (`recipient_user_id`, `actor_user_id`, `id_spt`, `event_key`, `event_type`, `title`, `message`, `created_at`)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                  ON DUPLICATE KEY UPDATE `id_notifikasi` = `id_notifikasi`',
                 [
                     (int) $owner['created_by'],
@@ -34,7 +35,8 @@ class M_spt_notifications extends CI_Model
                     (string) $eventKey,
                     (string) $eventType,
                     (string) $title,
-                    trim((string) $message)
+                    trim((string) $message),
+                    $now
                 ]
             );
 
@@ -48,6 +50,7 @@ class M_spt_notifications extends CI_Model
     public function notifySptChange($idSpt, $actorUserId, $eventType, $title, $message, $eventKey)
     {
         try {
+            $now = date('Y-m-d H:i:s');
             $context = $this->db
                 ->select('inp_spt.created_by, m_pasien.nama_pasien, actor.username AS actor_username')
                 ->from('inp_spt')
@@ -115,8 +118,8 @@ class M_spt_notifications extends CI_Model
             foreach ($recipients as $recipient) {
                 $this->db->query(
                     'INSERT INTO `spt_notifications`
-                        (`recipient_user_id`, `actor_user_id`, `id_spt`, `event_key`, `event_type`, `title`, `message`)
-                     VALUES (?, ?, ?, ?, ?, ?, ?)
+                        (`recipient_user_id`, `actor_user_id`, `id_spt`, `event_key`, `event_type`, `title`, `message`, `created_at`)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                      ON DUPLICATE KEY UPDATE `id_notifikasi` = `id_notifikasi`',
                     [
                         (int) $recipient['id_user'],
@@ -125,7 +128,8 @@ class M_spt_notifications extends CI_Model
                         (string) $eventKey,
                         (string) $eventType,
                         (string) $title,
-                        $message
+                        $message,
+                        $now
                     ]
                 );
             }

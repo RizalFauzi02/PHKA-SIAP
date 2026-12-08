@@ -6,6 +6,16 @@ if (!defined('BASEPATH')) {
 
 class M_spt extends CI_Model
 {
+    private function currentSptDateTime()
+    {
+        return date('Y-m-d H:i:s');
+    }
+
+    private function sptNow()
+    {
+        return $this->currentSptDateTime();
+    }
+
     public function cleanupOldSpt($cutoff, $completedCutoff, $batchSize = 50)
     {
         $batchSize = max(1, (int) $batchSize);
@@ -250,7 +260,7 @@ class M_spt extends CI_Model
     public function getAll($createdBy = null, $role = null)
     {
         $query = $this->db
-            ->select('inp_spt.*, m_pasien.nama_pasien, m_pasien.tanggal_lahir, tbl_user.username AS dibuat_oleh, seh.old_spt_id, seh.edit_status')
+            ->select('inp_spt.*, m_pasien.nama_pasien, m_pasien.tanggal_lahir, tbl_user.username AS dibuat_oleh, seh.old_spt_id, seh.edit_status, seh.edit_type')
             ->from('inp_spt')
             ->join('m_pasien', 'm_pasien.id_pasien = inp_spt.id_pasien', 'left')
             ->join('tbl_user', 'tbl_user.id_user = inp_spt.created_by', 'left')
@@ -649,6 +659,7 @@ class M_spt extends CI_Model
 
     public function upsertGeneratedPdfDocument($idSpt, $fileName, $filePath, $fileSize, $userId)
     {
+        $now = $this->sptNow();
         $document = $this->db
             ->where('id_spt', (int) $idSpt)
             ->like('file_path', 'assets/app-assets/uploads/spt_pdf/', 'after')
@@ -664,7 +675,7 @@ class M_spt extends CI_Model
             'file_size' => (int) $fileSize,
             'NA' => 'N',
             'created_by' => (int) $userId,
-            'updated_at' => date('Y-m-d H:i:s')
+            'updated_at' => $now
         ];
 
         if ($document) {
@@ -681,7 +692,9 @@ class M_spt extends CI_Model
             'file_extension' => $data['file_extension'],
             'file_mime_type' => $data['file_mime_type'],
             'file_size' => $data['file_size'],
-            'created_by' => $data['created_by']
+            'created_by' => $data['created_by'],
+            'created_at' => $now,
+            'updated_at' => $now
         ]);
     }
 
@@ -705,12 +718,13 @@ class M_spt extends CI_Model
                 'NA' => 'Y',
                 'file_name' => trim((string) $fileName),
                 'file_path' => trim((string) $filePath),
-                'updated_at' => date('Y-m-d H:i:s')
+                'updated_at' => $this->sptNow()
             ]);
     }
 
     public function insertGeneratedPdfDocument($idSpt, $fileName, $filePath, $fileSize, $userId)
     {
+        $now = $this->sptNow();
         return $this->db->insert('spt_dokumen', [
             'id_spt' => (int) $idSpt,
             'NA' => 'N',
@@ -719,16 +733,22 @@ class M_spt extends CI_Model
             'file_extension' => 'pdf',
             'file_mime_type' => 'application/pdf',
             'file_size' => (int) $fileSize,
-            'created_by' => (int) $userId
+            'created_by' => (int) $userId,
+            'created_at' => $now,
+            'updated_at' => $now
         ]);
     }
 
-    public function setPdfGeneratedAt($idSpt, $generatedAt)
+    public function setPdfGeneratedAt($idSpt)
     {
+        $generatedAt = $this->currentSptDateTime();
         return $this->db
             ->where('id_spt', (int) $idSpt)
             ->where('NA', 'N')
-            ->update('inp_spt', ['pdf_generated_at' => $generatedAt]);
+            ->update('inp_spt', [
+                'pdf_generated_at' => $generatedAt,
+                'updated_at' => $this->sptNow()
+            ]);
     }
 
     public function getActiveEditAccessBySptIds(array $sptIds, $userId)
@@ -776,6 +796,7 @@ class M_spt extends CI_Model
         }
 
         $this->db->trans_begin();
+        $now = $this->sptNow();
 
         $pending = $this->db
             ->where('old_spt_id', (int) $idSpt)
@@ -791,7 +812,9 @@ class M_spt extends CI_Model
             'id_spt'   => (int) $idSpt,
             'user_id'  => (int) $spt['created_by'],
             'granted_by' => (int) $adminId,
-            'status'   => 'active'
+            'status'   => 'active',
+            'granted_at' => $now,
+            'updated_at' => $now
         ]);
 
         if (!$inserted) {
@@ -802,6 +825,8 @@ class M_spt extends CI_Model
         $newSptData = $spt;
         unset($newSptData['id_spt'], $newSptData['created_at'], $newSptData['updated_at']);
         $newSptData['NA'] = 'N';
+        $newSptData['created_at'] = $now;
+        $newSptData['updated_at'] = $now;
         if ($editType === 'dokumen') {
             $newSptData['file_name'] = null;
             $newSptData['file_path'] = null;
@@ -835,6 +860,8 @@ class M_spt extends CI_Model
                 unset($document['id_dokumen'], $document['id_spt'], $document['created_at'], $document['updated_at']);
                 $document['id_spt'] = $newSptId;
                 $document['NA'] = 'N';
+                $document['created_at'] = $now;
+                $document['updated_at'] = $now;
                 if (!$this->db->insert('spt_dokumen', $document)) {
                     $this->db->trans_rollback();
                     return ['success' => false, 'message' => 'Dokumen SPT revisi gagal disalin.'];
@@ -849,13 +876,18 @@ class M_spt extends CI_Model
         foreach ($details as $detail) {
             unset($detail['id_detail'], $detail['created_at'], $detail['updated_at']);
             $detail['id_spt'] = $newSptId;
+            $detail['created_at'] = $now;
+            $detail['updated_at'] = $now;
             if (!$this->db->insert('spt_detail', $detail)) {
                 $this->db->trans_rollback();
                 return ['success' => false, 'message' => 'Detail SPT revisi gagal disalin.'];
             }
         }
 
-        if (!$this->db->where('id_spt', (int) $idSpt)->where('NA', 'N')->update('inp_spt', ['NA' => 'Y'])) {
+        if (!$this->db->where('id_spt', (int) $idSpt)->where('NA', 'N')->update('inp_spt', [
+            'NA' => 'Y',
+            'updated_at' => $now
+        ])) {
             $this->db->trans_rollback();
             return ['success' => false, 'message' => 'Data SPT lama gagal dipindahkan ke histori.'];
         }
@@ -865,7 +897,10 @@ class M_spt extends CI_Model
             'new_spt_id' => $newSptId,
             'edited_by' => (int) $adminId,
             'edit_status' => 'pending',
-            'edit_type' => $editType
+            'edit_type' => $editType,
+            'created_at' => $now,
+            'used_at' => null,
+            'updated_at' => $now
         ]) || $this->db->trans_status() === false) {
             $this->db->trans_rollback();
             return ['success' => false, 'message' => 'Histori akses edit gagal dibuat.'];
@@ -922,13 +957,15 @@ class M_spt extends CI_Model
 
     public function consumeEditAccess($idAccessEdit, $userId)
     {
+        $now = $this->currentSptDateTime();
         return $this->db
             ->where('id_akses_edit', (int) $idAccessEdit)
             ->where('user_id', (int) $userId)
             ->where('status', 'active')
             ->update('spt_edit_access', [
                 'status'  => 'used',
-                'used_at' => date('Y-m-d H:i:s')
+                'used_at' => $now,
+                'updated_at' => $now
             ]);
     }
 
@@ -949,17 +986,23 @@ class M_spt extends CI_Model
     public function updateDocuments($idSpt, array $deleteIds, array $documents)
     {
         $this->db->trans_begin();
+        $now = $this->sptNow();
 
         if (!empty($deleteIds)) {
             $this->db
                 ->where('id_spt', (int) $idSpt)
                 ->where_in('id_dokumen', array_map('intval', $deleteIds))
                 ->where('NA', 'N')
-                ->update('spt_dokumen', ['NA' => 'Y']);
+                ->update('spt_dokumen', [
+                    'NA' => 'Y',
+                    'updated_at' => $now
+                ]);
         }
 
         foreach ($documents as $document) {
             $document['id_spt'] = (int) $idSpt;
+            $document['created_at'] = $now;
+            $document['updated_at'] = $now;
             if (!$this->db->insert('spt_dokumen', $document)) {
                 $this->db->trans_rollback();
                 return false;
@@ -978,17 +1021,23 @@ class M_spt extends CI_Model
     public function updateDocumentsAndConsumeAccess($idSpt, $idAccessEdit, $userId, array $deleteIds, array $documents)
     {
         $this->db->trans_begin();
+        $now = $this->sptNow();
 
         if (!empty($deleteIds)) {
             $this->db
                 ->where('id_spt', (int) $idSpt)
                 ->where_in('id_dokumen', array_map('intval', $deleteIds))
                 ->where('NA', 'N')
-                ->update('spt_dokumen', ['NA' => 'Y']);
+                ->update('spt_dokumen', [
+                    'NA' => 'Y',
+                    'updated_at' => $now
+                ]);
         }
 
         foreach ($documents as $document) {
             $document['id_spt'] = (int) $idSpt;
+            $document['created_at'] = $now;
+            $document['updated_at'] = $now;
             if (!$this->db->insert('spt_dokumen', $document)) {
                 $this->db->trans_rollback();
                 return false;
@@ -1001,7 +1050,8 @@ class M_spt extends CI_Model
             ->where('status', 'active')
             ->update('spt_edit_access', [
                 'status' => 'used',
-                'used_at' => date('Y-m-d H:i:s')
+                'used_at' => $now,
+                'updated_at' => $now
             ]);
 
         if ($this->db->affected_rows() < 1) {
@@ -1021,6 +1071,7 @@ class M_spt extends CI_Model
     public function completeEditedSpt($oldSptId, $newSptId, $idAccessEdit, $userId, array $newSptData, array $newDocuments, array $renamedDocuments, array $renamedLegacyFile)
     {
         $this->db->trans_begin();
+        $now = $this->sptNow();
 
         $oldSpt = $this->db
             ->where('id_spt', (int) $oldSptId)
@@ -1045,7 +1096,8 @@ class M_spt extends CI_Model
                 ->where('NA', 'N')
                 ->update('spt_dokumen', [
                     'file_name' => $document['file_name'],
-                    'file_path' => $document['file_path']
+                    'file_path' => $document['file_path'],
+                    'updated_at' => $now
                 ]);
             if (!$updated) {
                 $this->db->trans_rollback();
@@ -1059,7 +1111,8 @@ class M_spt extends CI_Model
                 ->where('NA', 'Y')
                 ->update('inp_spt', [
                     'file_name' => $renamedLegacyFile['file_name'],
-                    'file_path' => $renamedLegacyFile['file_path']
+                    'file_path' => $renamedLegacyFile['file_path'],
+                    'updated_at' => $now
                 ]);
             if (!$updated) {
                 $this->db->trans_rollback();
@@ -1070,13 +1123,15 @@ class M_spt extends CI_Model
         if (!$this->db
             ->where('id_spt', (int) $newSptId)
             ->where('NA', 'N')
-            ->update('inp_spt', $newSptData)) {
+            ->update('inp_spt', array_merge($newSptData, ['updated_at' => $now]))) {
             $this->db->trans_rollback();
             return false;
         }
 
         foreach ($newDocuments as $document) {
             $document['id_spt'] = $newSptId;
+            $document['created_at'] = $now;
+            $document['updated_at'] = $now;
             if (!$this->db->insert('spt_dokumen', $document)) {
                 $this->db->trans_rollback();
                 return false;
@@ -1088,9 +1143,11 @@ class M_spt extends CI_Model
             ->where('new_spt_id', (int) $newSptId)
             ->where('edit_status', 'pending')
             ->update('spt_edit_history', [
-                'edited_by' => (int) $userId,
-                'edit_status' => 'completed',
-                'edit_type' => 'dokumen'
+            'edited_by' => (int) $userId,
+            'edit_status' => 'completed',
+            'edit_type' => 'dokumen',
+            'used_at' => $now,
+            'updated_at' => $now
             ])) {
             $this->db->trans_rollback();
             return false;
@@ -1102,7 +1159,8 @@ class M_spt extends CI_Model
             ->where('status', 'active')
             ->update('spt_edit_access', [
                 'status' => 'used',
-                'used_at' => date('Y-m-d H:i:s')
+                'used_at' => $now,
+                'updated_at' => $now
             ]);
 
         if ($this->db->affected_rows() < 1 || $this->db->trans_status() === false) {
@@ -1117,6 +1175,7 @@ class M_spt extends CI_Model
     public function completePatientRevision($oldSptId, $newSptId, $idAccessEdit, $userId, array $newSptData, array $details)
     {
         $this->db->trans_begin();
+        $now = $this->sptNow();
 
         $oldSpt = $this->db->where('id_spt', (int) $oldSptId)->where('NA', 'Y')->get('inp_spt')->row_array();
         $pendingHistory = $this->db
@@ -1199,6 +1258,7 @@ class M_spt extends CI_Model
             $newSptData['biaya_diisi_at'] = $oldSpt['biaya_diisi_at'] ?? null;
         }
         $newSptData['pdf_generated_at'] = null;
+        $newSptData['updated_at'] = $now;
         if (!$this->db->where('id_spt', (int) $newSptId)->where('NA', 'N')->update('inp_spt', $newSptData)) {
             $this->db->trans_rollback();
             return false;
@@ -1211,6 +1271,8 @@ class M_spt extends CI_Model
         foreach ($details as $index => $detail) {
             $detail['id_spt'] = (int) $newSptId;
             $detail['urutan'] = $index + 1;
+            $detail['created_at'] = $now;
+            $detail['updated_at'] = $now;
             if ($costsMustBeReset) {
                 $detail['perkiraan_biaya'] = 0;
                 $detail['biaya_diisi_by'] = null;
@@ -1234,7 +1296,9 @@ class M_spt extends CI_Model
             ->update('spt_edit_history', [
                 'edited_by' => (int) $userId,
                 'edit_status' => 'completed',
-                'edit_type' => 'data_pasien'
+                'edit_type' => 'data_pasien',
+                'used_at' => $now,
+                'updated_at' => $now
             ])) {
             $this->db->trans_rollback();
             return false;
@@ -1244,7 +1308,11 @@ class M_spt extends CI_Model
             ->where('id_akses_edit', (int) $idAccessEdit)
             ->where('user_id', (int) $userId)
             ->where('status', 'active')
-            ->update('spt_edit_access', ['status' => 'used', 'used_at' => date('Y-m-d H:i:s')]);
+            ->update('spt_edit_access', [
+                'status' => 'used',
+                'used_at' => $now,
+                'updated_at' => $now
+            ]);
 
         if ($this->db->affected_rows() < 1 || $this->db->trans_status() === false) {
             $this->db->trans_rollback();
@@ -1378,12 +1446,15 @@ class M_spt extends CI_Model
 
     public function insertNote($idSpt, $noteName, $note, $userId)
     {
+        $now = $this->sptNow();
         $inserted = $this->db->insert('spt_catatan', [
             'id_spt'       => (int) $idSpt,
             'NA'           => 'N',
             'nama_catatan' => trim($noteName),
             'catatan'      => trim($note),
-            'created_by'   => (int) $userId
+            'created_by'   => (int) $userId,
+            'created_at'   => $now,
+            'updated_at'   => null
         ]);
 
         return $inserted ? (int) $this->db->insert_id() : false;
@@ -1396,7 +1467,8 @@ class M_spt extends CI_Model
             ->where('created_by', (int) $userId)
             ->where('NA', 'N')
             ->update('spt_catatan', [
-                'catatan' => trim($note)
+                'catatan' => trim($note),
+                'updated_at' => $this->sptNow()
             ]);
     }
 
@@ -1407,7 +1479,8 @@ class M_spt extends CI_Model
             ->where('created_by', (int) $userId)
             ->where('NA', 'N')
             ->update('spt_catatan', [
-                'NA' => 'Y'
+                'NA' => 'Y',
+                'updated_at' => $this->sptNow()
             ]);
     }
 
@@ -1463,6 +1536,9 @@ class M_spt extends CI_Model
     public function insertSptWithDocuments(array $sptData, array $documents)
     {
         $this->db->trans_begin();
+        $now = $this->sptNow();
+        $sptData['created_at'] = $now;
+        $sptData['updated_at'] = $now;
 
         $this->db->insert('inp_spt', $sptData);
         $idSpt = (int) $this->db->insert_id();
@@ -1474,6 +1550,8 @@ class M_spt extends CI_Model
 
         foreach ($documents as $document) {
             $document['id_spt'] = $idSpt;
+            $document['created_at'] = $now;
+            $document['updated_at'] = $now;
             if (!$this->db->insert('spt_dokumen', $document)) {
                 $this->db->trans_rollback();
                 return false;
@@ -1492,6 +1570,9 @@ class M_spt extends CI_Model
     public function insertStructuredSpt(array $sptData, array $details)
     {
         $this->db->trans_begin();
+        $now = $this->sptNow();
+        $sptData['created_at'] = $now;
+        $sptData['updated_at'] = $now;
 
         if (!$this->db->insert('inp_spt', $sptData)) {
             $this->db->trans_rollback();
@@ -1506,6 +1587,8 @@ class M_spt extends CI_Model
 
         foreach ($details as $detail) {
             $detail['id_spt'] = $idSpt;
+            $detail['created_at'] = $now;
+            $detail['updated_at'] = $now;
             if (!$this->db->insert('spt_detail', $detail)) {
                 $this->db->trans_rollback();
                 return false;
@@ -1524,6 +1607,8 @@ class M_spt extends CI_Model
     public function updateDraftSpt($idSpt, $userId, array $sptData, array $details)
     {
         $this->db->trans_begin();
+        $now = $this->sptNow();
+        $sptData['updated_at'] = $now;
 
         $updated = $this->db
             ->where('id_spt', (int) $idSpt)
@@ -1546,6 +1631,8 @@ class M_spt extends CI_Model
 
         foreach ($details as $detail) {
             $detail['id_spt'] = (int) $idSpt;
+            $detail['created_at'] = $now;
+            $detail['updated_at'] = $now;
             if (!$this->db->insert('spt_detail', $detail)) {
                 $this->db->trans_rollback();
                 return false;
@@ -1567,7 +1654,7 @@ class M_spt extends CI_Model
             return false;
         }
 
-        $now = date('Y-m-d H:i:s');
+        $now = $this->sptNow();
         $data = [];
 
         if ($action === 'follow-up') {
@@ -1575,14 +1662,16 @@ class M_spt extends CI_Model
                 'status_follow_up' => 1,
                 'follow_up_at'     => $now,
                 'follow_up_by'     => (int) $userId,
-                'nama_follow_up'   => $nama
+                'nama_follow_up'   => $nama,
+                'updated_at'       => $now
             ];
         } elseif ($action === 'acc') {
             $data = [
                 'status_acc' => 1,
                 'acc_at'     => $now,
                 'acc_by'     => (int) $userId,
-                'nama_acc'   => $nama
+                'nama_acc'   => $nama,
+                'updated_at' => $now
             ];
         } else {
             return false;
@@ -1607,6 +1696,7 @@ class M_spt extends CI_Model
 
     private function cloneRevisionDocuments($oldSptId, $newSptId)
     {
+        $now = $this->sptNow();
         $documents = $this->db
             ->where('id_spt', (int) $oldSptId)
             ->where('NA', 'N')
@@ -1647,6 +1737,8 @@ class M_spt extends CI_Model
             }
 
             $document['id_spt'] = (int) $newSptId;
+            $document['created_at'] = $now;
+            $document['updated_at'] = $now;
             if (!$this->db->insert('spt_dokumen', $document)) {
                 foreach ($copiedPaths as $copiedPath) {
                     @unlink($copiedPath);
@@ -1711,7 +1803,7 @@ class M_spt extends CI_Model
             $total += $cost;
         }
 
-        $now = date('Y-m-d H:i:s');
+        $now = $this->sptNow();
         $this->db->trans_begin();
 
         $sptData = [
@@ -1731,7 +1823,8 @@ class M_spt extends CI_Model
             'acc_at' => null,
             'acc_by' => null,
             'nama_acc' => null,
-            'pdf_generated_at' => null
+            'pdf_generated_at' => null,
+            'updated_at' => $now
         ];
         if ($isRevision) {
             $sptData['nama_revisi_biaya'] = $namaBiaya;
@@ -1748,7 +1841,8 @@ class M_spt extends CI_Model
                     ->update('spt_detail', [
                         'perkiraan_biaya' => $cost,
                         'biaya_diisi_by' => (int) $userId,
-                        'biaya_diisi_at' => $now
+                        'biaya_diisi_at' => $now,
+                        'updated_at' => $now
                     ]);
                 if (!$updated) {
                     $this->db->trans_rollback();
@@ -1783,6 +1877,8 @@ class M_spt extends CI_Model
         $newSptData['file_extension'] = $spt['file_extension'] ?? null;
         $newSptData['file_mime_type'] = $spt['file_mime_type'] ?? null;
         $newSptData['file_size'] = $spt['file_size'] ?? null;
+        $newSptData['created_at'] = $now;
+        $newSptData['updated_at'] = $now;
 
         if (!$this->db->insert('inp_spt', $newSptData)) {
             $this->db->trans_rollback();
@@ -1797,6 +1893,8 @@ class M_spt extends CI_Model
             $detail['perkiraan_biaya'] = $normalizedCosts[$oldDetailId];
             $detail['biaya_diisi_by'] = (int) $userId;
             $detail['biaya_diisi_at'] = $now;
+            $detail['created_at'] = $now;
+            $detail['updated_at'] = $now;
             if (!$this->db->insert('spt_detail', $detail)) {
                 $this->db->trans_rollback();
                 return ['success' => false, 'message' => 'Detail revisi biaya gagal disimpan.'];
@@ -1813,7 +1911,10 @@ class M_spt extends CI_Model
             return ['success' => false, 'message' => 'PDF versi lama gagal dipindahkan ke histori.'];
         }
 
-        if (!$this->db->where('id_spt', (int) $idSpt)->where('NA', 'N')->update('inp_spt', ['NA' => 'Y'])) {
+        if (!$this->db->where('id_spt', (int) $idSpt)->where('NA', 'N')->update('inp_spt', [
+            'NA' => 'Y',
+            'updated_at' => $now
+        ])) {
             $this->db->trans_rollback();
             return ['success' => false, 'message' => 'SPT lama gagal dipindahkan ke histori.'];
         }
@@ -1823,7 +1924,10 @@ class M_spt extends CI_Model
             'new_spt_id' => $newSptId,
             'edited_by' => (int) $userId,
             'edit_status' => 'completed',
-            'edit_type' => 'biaya'
+            'edit_type' => 'biaya',
+            'created_at' => $now,
+            'used_at' => $now,
+            'updated_at' => $now
         ]) || $this->db->trans_status() === false) {
             $this->db->trans_rollback();
             return ['success' => false, 'message' => 'Histori revisi biaya gagal disimpan.'];
@@ -1883,7 +1987,7 @@ class M_spt extends CI_Model
                 'NA' => 'Y',
                 'file_name' => $historyFileName,
                 'file_path' => 'assets/app-assets/uploads/spt_pdf/history/' . $historyFileName,
-                'updated_at' => date('Y-m-d H:i:s')
+                'updated_at' => $this->sptNow()
             ]);
 
         if (!$updated) {
@@ -1921,6 +2025,7 @@ class M_spt extends CI_Model
 
     public function submitDraft($idSpt, $userId)
     {
+        $now = $this->sptNow();
         $updated = $this->db
             ->where('id_spt', (int) $idSpt)
             ->where('created_by', (int) $userId)
@@ -1928,7 +2033,8 @@ class M_spt extends CI_Model
             ->where('status_spt', 'Draft')
             ->update('inp_spt', [
                 'status_spt' => 'Menunggu',
-                'created_at' => date('Y-m-d H:i:s')
+                'created_at' => $now,
+                'updated_at' => $now
             ]);
 
         return $updated && $this->db->affected_rows() > 0;

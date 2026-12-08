@@ -162,7 +162,7 @@ class Spt extends CI_Controller
                 throw new RuntimeException('Metadata dokumen PDF SPT gagal disimpan.');
             }
 
-            if (!$this->M_spt->setPdfGeneratedAt($idSpt, date('Y-m-d H:i:s'))) {
+            if (!$this->M_spt->setPdfGeneratedAt($idSpt)) {
                 throw new RuntimeException('Waktu pembuatan PDF SPT gagal disimpan.');
             }
 
@@ -1281,6 +1281,8 @@ class Spt extends CI_Controller
     {
         return array_map(static function ($note) {
             $updatedAt = !empty($note['updated_at']) ? $note['updated_at'] : ($note['created_at'] ?? null);
+            $edited = !empty($note['updated_at'])
+                && (string) $note['updated_at'] !== (string) ($note['created_at'] ?? '');
 
             return [
                 'id'      => (int) $note['id_catatan'],
@@ -1288,8 +1290,9 @@ class Spt extends CI_Controller
                 'user'    => $note['username'] ?? 'User',
                 'name'    => $note['nama_catatan'] ?? '',
                 'text'    => $note['catatan'],
+                'createdAt' => $note['created_at'] ?? null,
                 'date'    => !empty($updatedAt) ? date('d-m-Y H:i', strtotime($updatedAt)) : '-',
-                'edited'  => !empty($note['updated_at']),
+                'edited'  => $edited,
                 'deleted' => ($note['NA'] ?? 'N') === 'Y'
             ];
         }, $notes);
