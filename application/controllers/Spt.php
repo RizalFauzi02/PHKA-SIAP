@@ -192,11 +192,16 @@ class Spt extends CI_Controller
         $role = (int) $this->session->userdata('is_role');
         $userId = (int) $this->session->userdata('id_user');
 
-        if (!in_array($role, [1, 2, 3, 5], true)) {
+        if (!in_array($role, [1, 2, 3, 4, 5], true)) {
             return false;
         }
 
-        return $role !== 3 || (int) ($spt['created_by'] ?? 0) === $userId;
+        if (in_array($role, [1, 2, 5], true)) {
+            return true;
+        }
+
+        return (int) ($spt['created_by'] ?? 0) === $userId
+            || $this->M_spt->hasActiveViewAccess((int) ($spt['id_spt'] ?? 0), $userId);
     }
 
     public function index()
@@ -330,6 +335,7 @@ class Spt extends CI_Controller
             $row['catatan'] = $notesBySpt[$row['id_spt']] ?? [];
             $row['edit_access_active'] = false;
             $row['edit_access_type'] = null;
+            $row['view_access_active'] = false;
             $row['is_pending_edit_source'] = ($row['edit_status'] ?? '') === 'pending' && ($row['NA'] ?? 'N') === 'Y';
             $row['is_pending_edit'] = ($row['edit_status'] ?? '') === 'pending' && ($row['NA'] ?? 'N') === 'N';
             $row['is_edit_history'] = $showEditHistory && !empty($row['new_spt_id']);
@@ -342,6 +348,18 @@ class Spt extends CI_Controller
             }
         }
         unset($row);
+
+        if (in_array($role, [3, 4], true) && !empty($sptIds)) {
+            $viewAccessRows = $this->M_spt->getActiveViewAccessBySptIds(
+                $sptIds,
+                (int) $this->session->userdata('id_user')
+            );
+            $viewAccessIds = array_flip(array_map('intval', array_column($viewAccessRows, 'id_spt')));
+            foreach ($spt as &$sptRow) {
+                $sptRow['view_access_active'] = isset($viewAccessIds[(int) $sptRow['id_spt']]);
+            }
+            unset($sptRow);
+        }
 
         if (in_array((int) $this->session->userdata('is_role'), [1, 2, 3, 5], true) && !empty($sptIds)) {
             $accessRows = $this->M_spt->getActiveEditAccessBySptIds(
@@ -525,9 +543,7 @@ class Spt extends CI_Controller
 
         if ($idDocument > 0 && $idSpt > 0) {
             $spt = $this->M_spt->getSptDetailById($idSpt);
-            $role = (int) $this->session->userdata('is_role');
-            $userId = (int) $this->session->userdata('id_user');
-            if (!$spt || !in_array($role, [1, 2, 3, 5], true) || ($role === 3 && (int) ($spt['created_by'] ?? 0) !== $userId)) {
+            if (!$spt || !$this->canAccessSpt($spt)) {
                 show_error('Akses tidak diizinkan.', 403);
             }
             $document = $this->M_spt->getDocumentById($idDocument, $idSpt);
@@ -537,9 +553,7 @@ class Spt extends CI_Controller
 
         if (!$document && $idSpt > 0) {
             $spt = $this->M_spt->getSptDetailById($idSpt);
-            $role = (int) $this->session->userdata('is_role');
-            $userId = (int) $this->session->userdata('id_user');
-            if (!$spt || !in_array($role, [1, 2, 3, 5], true) || ($role === 3 && (int) ($spt['created_by'] ?? 0) !== $userId)) {
+            if (!$spt || !$this->canAccessSpt($spt)) {
                 show_error('Akses tidak diizinkan.', 403);
             }
             $document = $spt ? [
@@ -551,6 +565,13 @@ class Spt extends CI_Controller
 
         if (!$document) {
             show_error('Dokumen tidak ditemukan.', 404);
+        }
+
+        if ($idSpt < 1 && !empty($document['id_spt'])) {
+            $documentSpt = $this->M_spt->getSptDetailById((int) $document['id_spt']);
+            if (!$documentSpt || !$this->canAccessSpt($documentSpt)) {
+                show_error('Akses tidak diizinkan.', 403);
+            }
         }
 
         $this->streamDocument($document);
@@ -574,19 +595,16 @@ class Spt extends CI_Controller
                 ->set_output(json_encode(['success' => false, 'message' => 'Detail SPT tidak ditemukan.']));
         }
 
-        $role = (int) $this->session->userdata('is_role');
-        $userId = (int) $this->session->userdata('id_user');
-        if ($role === 3 && (int) ($spt['created_by'] ?? 0) !== $userId) {
+        if (!$this->canAccessSpt($spt)) {
             return $this->output
                 ->set_status_header(403)
                 ->set_output(json_encode(['success' => false, 'message' => 'Anda tidak memiliki akses ke detail SPT ini.']));
         }
 
-        if (!in_array($role, [1, 2, 3, 5], true)) {
-            return $this->output
-                ->set_status_header(403)
-                ->set_output(json_encode(['success' => false, 'message' => 'Akses tidak diizinkan.']));
-        }
+        $viewAccessUsernames = $this->M_spt->getActiveViewAccessUsernames(
+            $idSpt,
+            (int) ($spt['created_by'] ?? 0)
+        );
 
         return $this->output->set_output(json_encode([
             'success' => true,
@@ -618,12 +636,139 @@ class Spt extends CI_Controller
                 'nama_acc' => $spt['nama_acc'] ?? '',
                 'created_at' => $spt['created_at'] ?? null,
                 'dibuat_oleh' => $spt['dibuat_oleh'] ?? '-',
+                'view_access_usernames' => $viewAccessUsernames,
                 'pdf_ready' => ($spt['status_biaya'] ?? '') === 'Selesai' && is_file($this->sptPdfFilePath($spt)),
                 'pdf_url' => base_url('spt/pdf?id_spt=' . (int) $idSpt),
                 'pdf_download_url' => base_url('spt/pdf?id_spt=' . (int) $idSpt . '&download=1'),
                 'detail' => $spt['detail'] ?? []
             ]
         ]));
+    }
+
+    public function get_users()
+    {
+        $this->output->set_content_type('application/json');
+
+        if ($this->input->method() !== 'get') {
+            return $this->output
+                ->set_status_header(405)
+                ->set_output(json_encode([
+                    'success' => false,
+                    'message' => 'Metode request tidak diizinkan.'
+                ]));
+        }
+
+        if ((int) $this->session->userdata('is_role') !== 2) {
+            return $this->output
+                ->set_status_header(403)
+                ->set_output(json_encode([
+                    'success' => false,
+                    'message' => 'Hanya Admin yang dapat mengambil daftar user.'
+                ]));
+        }
+
+        $roleLabels = [
+            1 => 'Superadmin',
+            2 => 'Admin',
+            3 => 'Perawat',
+            4 => 'Farmasi',
+            5 => 'Manajemen'
+        ];
+
+        $users = array_map(static function ($user) use ($roleLabels) {
+            $role = (int) ($user['is_role'] ?? 0);
+            return [
+                'id_user' => (int) ($user['id_user'] ?? 0),
+                'username' => (string) ($user['username'] ?? ''),
+                'is_role' => $role,
+                'role_name' => $roleLabels[$role] ?? 'Tidak diketahui'
+            ];
+        }, $this->M_spt->getActiveUsers());
+
+        return $this->output->set_output(json_encode([
+            'success' => true,
+            'users' => $users
+        ]));
+    }
+
+    public function view_access()
+    {
+        $this->output->set_content_type('application/json');
+        if ($this->input->method() !== 'get' || (int) $this->session->userdata('is_role') !== 2) {
+            return $this->output
+                ->set_status_header(403)
+                ->set_output(json_encode(['success' => false, 'message' => 'Hanya Admin yang dapat melihat akses SPT.']));
+        }
+
+        $idSpt = (int) $this->input->get('id_spt');
+        $spt = $idSpt > 0 ? $this->M_spt->getSptDetailById($idSpt) : null;
+        if (!$spt) {
+            return $this->output->set_status_header(404)->set_output(json_encode([
+                'success' => false,
+                'message' => 'Data SPT tidak ditemukan.'
+            ]));
+        }
+
+        return $this->output->set_output(json_encode([
+            'success' => true,
+            'user_ids' => $this->M_spt->getActiveViewAccessUserIds($idSpt)
+        ]));
+    }
+
+    public function save_view_access()
+    {
+        $this->output->set_content_type('application/json');
+        if ($this->input->method() !== 'post' || (int) $this->session->userdata('is_role') !== 2) {
+            return $this->output
+                ->set_status_header(403)
+                ->set_output(json_encode(['success' => false, 'message' => 'Hanya Admin yang dapat mengubah akses SPT.']));
+        }
+
+        $idSpt = (int) $this->input->post('id_spt');
+        $spt = $idSpt > 0 ? $this->M_spt->getSptDetailById($idSpt) : null;
+        if (!$spt || ($spt['NA'] ?? 'N') !== 'N') {
+            return $this->output->set_status_header(404)->set_output(json_encode([
+                'success' => false,
+                'message' => 'Data SPT tidak ditemukan.'
+            ]));
+        }
+        if (($spt['status_biaya'] ?? '') !== 'Selesai' || !$this->M_spt->hasActiveDocument($idSpt)) {
+            return $this->output->set_status_header(422)->set_output(json_encode([
+                'success' => false,
+                'message' => 'Perkiraan biaya dan dokumen SPT harus tersedia terlebih dahulu.'
+            ]));
+        }
+
+        $rawUserIds = $this->input->post('user_ids');
+        $requestedIds = is_array($rawUserIds) ? array_values(array_unique(array_filter(array_map('intval', $rawUserIds)))) : [];
+        $eligibleUsers = $this->M_spt->getEligibleViewUsers($requestedIds);
+        if (count($eligibleUsers) !== count($requestedIds)) {
+            return $this->output->set_status_header(422)->set_output(json_encode([
+                'success' => false,
+                'message' => 'Terdapat user penerima akses yang tidak valid atau tidak aktif.'
+            ]));
+        }
+
+        $result = $this->M_spt->syncViewAccess(
+            $idSpt,
+            (int) $this->session->userdata('id_user'),
+            $requestedIds,
+            (int) ($spt['created_by'] ?? 0)
+        );
+        if (!empty($result['success'])) {
+            foreach (($result['newly_granted'] ?? []) as $recipientId) {
+                $this->M_spt_notifications->notifySptViewAccess(
+                    $idSpt,
+                    (int) $this->session->userdata('id_user'),
+                    (int) $recipientId,
+                    'spt:' . $idSpt . ':view_access:' . (int) $recipientId . ':' . date('YmdHis')
+                );
+            }
+        }
+
+        return $this->output
+            ->set_status_header(!empty($result['success']) ? 200 : 400)
+            ->set_output(json_encode($result));
     }
 
     public function cost_revision_history()

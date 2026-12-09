@@ -108,7 +108,7 @@ class M_spt extends CI_Model
         $sptRowsById = array_column($sptRows, null, 'id_spt');
 
         $activityRows = [];
-        foreach (['spt_detail', 'spt_dokumen', 'spt_catatan', 'spt_notifications', 'spt_edit_access'] as $table) {
+        foreach (['spt_detail', 'spt_dokumen', 'spt_catatan', 'spt_notifications', 'spt_view_access', 'spt_edit_access'] as $table) {
             $activityRows[$table] = $this->db
                 ->where_in('id_spt', $allComponentIds)
                 ->get($table)
@@ -128,7 +128,18 @@ class M_spt extends CI_Model
 
         $activityTimestamp = static function (array $row) {
             $latest = 0;
-            foreach (['created_at', 'updated_at', 'follow_up_at', 'acc_at', 'granted_at', 'used_at'] as $field) {
+            foreach ([
+                'created_at',
+                'updated_at',
+                'follow_up_at',
+                'acc_at',
+                'biaya_diisi_at',
+                'pdf_generated_at',
+                'granted_at',
+                'revoked_at',
+                'used_at',
+                'read_at'
+            ] as $field) {
                 if (empty($row[$field])) {
                     continue;
                 }
@@ -227,7 +238,7 @@ class M_spt extends CI_Model
 
         $this->db->trans_begin();
 
-        foreach (['spt_notifications', 'spt_edit_access', 'spt_catatan', 'spt_detail', 'spt_dokumen', 'inp_spt'] as $table) {
+        foreach (['spt_notifications', 'spt_view_access', 'spt_edit_access', 'spt_catatan', 'spt_detail', 'spt_dokumen', 'inp_spt'] as $table) {
             $this->db->where_in('id_spt', $sptIds)->delete($table);
         }
         $this->db
@@ -268,13 +279,31 @@ class M_spt extends CI_Model
             ->where('inp_spt.NA', 'N');
 
         if ($createdBy !== null) {
-            $query->where('inp_spt.created_by', (int) $createdBy);
+            if (in_array((int) $role, [3, 4], true)) {
+                $query->group_start()
+                    ->where('inp_spt.created_by', (int) $createdBy)
+                    ->or_where("EXISTS (
+                        SELECT 1 FROM spt_view_access sva
+                        WHERE sva.id_spt = inp_spt.id_spt
+                          AND sva.user_id = " . (int) $createdBy . "
+                          AND sva.status = 'active'
+                    )", null, false)
+                    ->group_end();
+            } else {
+                $query->where('inp_spt.created_by', (int) $createdBy);
+            }
         }
 
         if ((int) $role === 3) {
             $query->group_start()
                 ->where('seh.edit_status IS NULL', null, false)
                 ->or_where('seh.edit_status !=', 'pending')
+                ->or_where("EXISTS (
+                    SELECT 1 FROM spt_view_access sva_pending
+                    WHERE sva_pending.id_spt = inp_spt.id_spt
+                      AND sva_pending.user_id = " . (int) $createdBy . "
+                      AND sva_pending.status = 'active'
+                )", null, false)
                 ->group_end();
         }
 
@@ -286,6 +315,181 @@ class M_spt extends CI_Model
             ->order_by('inp_spt.created_at', 'DESC')
             ->get()
             ->result_array();
+    }
+
+    public function getActiveUsers()
+    {
+        return $this->db
+            ->select('id_user, username, is_role')
+            ->where_not_in('is_role', [2])
+            ->where('is_active', 1)
+            ->order_by('username', 'ASC')
+            ->get('tbl_user')
+            ->result_array();
+    }
+
+    public function getActiveViewAccessSptIds($userId)
+    {
+        return array_map('intval', array_column(
+            $this->db
+                ->select('id_spt')
+                ->where('user_id', (int) $userId)
+                ->where('status', 'active')
+                ->get('spt_view_access')
+                ->result_array(),
+            'id_spt'
+        ));
+    }
+
+    public function hasActiveViewAccess($idSpt, $userId)
+    {
+        return (bool) $this->db
+            ->where('id_spt', (int) $idSpt)
+            ->where('user_id', (int) $userId)
+            ->where('status', 'active')
+            ->count_all_results('spt_view_access');
+    }
+
+    public function getActiveViewAccessBySptIds(array $sptIds, $userId)
+    {
+        if (empty($sptIds) || (int) $userId < 1) {
+            return [];
+        }
+
+        return $this->db
+            ->select('id_spt, user_id')
+            ->where_in('id_spt', array_map('intval', $sptIds))
+            ->where('user_id', (int) $userId)
+            ->where('status', 'active')
+            ->get('spt_view_access')
+            ->result_array();
+    }
+
+    public function getActiveViewAccessUserIds($idSpt)
+    {
+        return array_map('intval', array_column(
+            $this->db
+                ->select('user_id')
+                ->where('id_spt', (int) $idSpt)
+                ->where('status', 'active')
+                ->get('spt_view_access')
+                ->result_array(),
+            'user_id'
+        ));
+    }
+
+    public function getActiveViewAccessUsernames($idSpt, $excludeUserId = 0)
+    {
+        $query = $this->db
+            ->select('tbl_user.username')
+            ->from('spt_view_access')
+            ->join('tbl_user', 'tbl_user.id_user = spt_view_access.user_id', 'inner')
+            ->where('spt_view_access.id_spt', (int) $idSpt)
+            ->where('spt_view_access.status', 'active')
+            ->where('tbl_user.is_active', 1);
+
+        if ((int) $excludeUserId > 0) {
+            $query->where('spt_view_access.user_id !=', (int) $excludeUserId);
+        }
+
+        return array_values(array_filter(array_map(static function ($row) {
+            return trim((string) ($row['username'] ?? ''));
+        }, $query->order_by('tbl_user.username', 'ASC')->get()->result_array())));
+    }
+
+    public function getEligibleViewUsers(array $userIds)
+    {
+        if (empty($userIds)) {
+            return [];
+        }
+
+        return $this->db
+            ->select('id_user, username, is_role')
+            ->where_in('id_user', array_map('intval', $userIds))
+            ->where('is_active', 1)
+            ->where_not_in('is_role', [2])
+            ->get('tbl_user')
+            ->result_array();
+    }
+
+    public function syncViewAccess($idSpt, $adminId, array $userIds, $ownerId)
+    {
+        $desired = array_values(array_unique(array_filter(array_map('intval', $userIds), static function ($id) use ($ownerId) {
+            return $id > 0 && $id !== (int) $ownerId;
+        })));
+        $existingRows = $this->db
+            ->where('id_spt', (int) $idSpt)
+            ->get('spt_view_access')
+            ->result_array();
+        $existingByUser = [];
+        foreach ($existingRows as $row) {
+            $existingByUser[(int) $row['user_id']] = $row;
+        }
+
+        $this->db->trans_begin();
+        $now = $this->sptNow();
+        $newlyGranted = [];
+
+        foreach ($desired as $userId) {
+            $existing = $existingByUser[$userId] ?? null;
+            if ($existing && ($existing['status'] ?? '') === 'active') {
+                continue;
+            }
+
+            if ($existing) {
+                $updated = $this->db
+                    ->where('id_akses_view', (int) $existing['id_akses_view'])
+                    ->update('spt_view_access', [
+                        'granted_by' => (int) $adminId,
+                        'status' => 'active',
+                        'granted_at' => $now,
+                        'revoked_at' => null,
+                        'updated_at' => $now
+                    ]);
+            } else {
+                $updated = $this->db->insert('spt_view_access', [
+                    'id_spt' => (int) $idSpt,
+                    'user_id' => $userId,
+                    'granted_by' => (int) $adminId,
+                    'status' => 'active',
+                    'granted_at' => $now,
+                    'updated_at' => $now
+                ]);
+            }
+
+            if (!$updated) {
+                $this->db->trans_rollback();
+                return ['success' => false, 'message' => 'Akses lihat SPT gagal disimpan.'];
+            }
+            $newlyGranted[] = $userId;
+        }
+
+        foreach ($existingRows as $row) {
+            $userId = (int) $row['user_id'];
+            if (($row['status'] ?? '') === 'active' && !in_array($userId, $desired, true)) {
+                if (!$this->db->where('id_akses_view', (int) $row['id_akses_view'])->update('spt_view_access', [
+                    'status' => 'revoked',
+                    'revoked_at' => $now,
+                    'updated_at' => $now
+                ])) {
+                    $this->db->trans_rollback();
+                    return ['success' => false, 'message' => 'Akses lihat SPT gagal dicabut.'];
+                }
+            }
+        }
+
+        if ($this->db->trans_status() === false) {
+            $this->db->trans_rollback();
+            return ['success' => false, 'message' => 'Perubahan akses lihat SPT gagal disimpan.'];
+        }
+        $this->db->trans_commit();
+
+        return [
+            'success' => true,
+            'newly_granted' => $newlyGranted,
+            'active_user_ids' => $desired,
+            'message' => 'Akses lihat SPT berhasil disimpan.'
+        ];
     }
 
     public function getPendingEditSources($createdBy = null)
@@ -709,6 +913,24 @@ class M_spt extends CI_Model
             ->row_array();
     }
 
+    public function hasActiveDocument($idSpt)
+    {
+        $spt = $this->db
+            ->select('file_path')
+            ->where('id_spt', (int) $idSpt)
+            ->where('NA', 'N')
+            ->get('inp_spt')
+            ->row_array();
+        if ($spt && trim((string) ($spt['file_path'] ?? '')) !== '') {
+            return true;
+        }
+
+        return (bool) $this->db
+            ->where('id_spt', (int) $idSpt)
+            ->where('NA', 'N')
+            ->count_all_results('spt_dokumen');
+    }
+
     public function archiveGeneratedPdfDocument($idDocument, $fileName, $filePath)
     {
         return $this->db
@@ -849,6 +1071,28 @@ class M_spt extends CI_Model
             return ['success' => false, 'message' => 'Baris pending SPT gagal dibuat.'];
         }
         $newSptId = (int) $this->db->insert_id();
+
+        if ($editType === 'data_pasien') {
+            $activeViewAccessRows = $this->db
+                ->where('id_spt', (int) $idSpt)
+                ->where('status', 'active')
+                ->get('spt_view_access')
+                ->result_array();
+
+            foreach ($activeViewAccessRows as $viewAccess) {
+                if (!$this->db->insert('spt_view_access', [
+                    'id_spt' => $newSptId,
+                    'user_id' => (int) $viewAccess['user_id'],
+                    'granted_by' => (int) $viewAccess['granted_by'],
+                    'status' => 'active',
+                    'granted_at' => $viewAccess['granted_at'],
+                    'updated_at' => $now
+                ])) {
+                    $this->db->trans_rollback();
+                    return ['success' => false, 'message' => 'Akses lihat SPT revisi gagal disalin.'];
+                }
+            }
+        }
 
         if ($editType === 'data_pasien') {
             $documents = $this->db

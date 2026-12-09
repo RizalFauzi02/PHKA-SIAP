@@ -47,6 +47,46 @@ class M_spt_notifications extends CI_Model
         }
     }
 
+    public function notifySptViewAccess($idSpt, $actorUserId, $recipientUserId, $eventKey)
+    {
+        try {
+            $context = $this->db
+                ->select('m_pasien.nama_pasien')
+                ->from('inp_spt')
+                ->join('m_pasien', 'm_pasien.id_pasien = inp_spt.id_pasien', 'left')
+                ->where('inp_spt.id_spt', (int) $idSpt)
+                ->get()
+                ->row_array();
+
+            if (!$context || (int) $recipientUserId < 1) {
+                return false;
+            }
+
+            $patientName = trim((string) ($context['nama_pasien'] ?? '')) ?: 'tidak diketahui';
+            $this->db->query(
+                'INSERT INTO `spt_notifications`
+                    (`recipient_user_id`, `actor_user_id`, `id_spt`, `event_key`, `event_type`, `title`, `message`, `created_at`)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                 ON DUPLICATE KEY UPDATE `id_notifikasi` = `id_notifikasi`',
+                [
+                    (int) $recipientUserId,
+                    (int) $actorUserId,
+                    (int) $idSpt,
+                    (string) $eventKey,
+                    'spt_view_access',
+                    'Akses Lihat SPT',
+                    'Akses Lihat SPT diberikan oleh admin pada pasien: ' . $patientName . '.',
+                    date('Y-m-d H:i:s')
+                ]
+            );
+
+            return true;
+        } catch (Throwable $e) {
+            log_message('error', 'SPT view access notification failed: ' . $e->getMessage());
+            return false;
+        }
+    }
+
     public function notifySptChange($idSpt, $actorUserId, $eventType, $title, $message, $eventKey)
     {
         try {

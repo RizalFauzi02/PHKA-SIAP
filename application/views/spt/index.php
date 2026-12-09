@@ -1,7 +1,7 @@
 <?php $isRole = (int) ($_SESSION['is_role'] ?? 0); ?>
 <?php $showEditHistory = !empty($showEditHistory); ?>
 <?php $isHistoryViewer = in_array($isRole, [1, 2, 3, 5], true); ?>
-<?php $showActionColumn = $isRole === 1 || $isRole === 2 || $isRole === 3 || $isRole === 5 || ($showEditHistory && $isHistoryViewer); ?>
+<?php $showActionColumn = $isRole === 1 || $isRole === 2 || $isRole === 3 || $isRole === 4 || $isRole === 5 || ($showEditHistory && $isHistoryViewer); ?>
 <?php $actionColumnVisible = $showActionColumn; ?>
 
 <style>
@@ -395,6 +395,12 @@
                                 && !$showEditHistory
                                 && !empty($row['edit_access_active'])
                                 && ($row['edit_access_type'] ?? '') === 'data_pasien'; ?>
+                            <?php $showSharedPendingPatientRevisionNotice = $isRole === 3
+                                && !$showEditHistory
+                                && !empty($row['view_access_active'])
+                                && !empty($row['is_pending_edit'])
+                                && ($row['edit_type'] ?? '') === 'data_pasien'
+                                && (int) ($row['created_by'] ?? 0) !== (int) ($_SESSION['id_user'] ?? 0); ?>
                             <?php $showPatientRevisionCostNotice = $isRole === 3
                                 && !$showEditHistory
                                 && ($row['edit_type'] ?? '') === 'data_pasien'
@@ -457,6 +463,18 @@
                                 <td class="spt-document-cell spt-patient-revision-document-cell">
                                     <span class="font-weight-bold spt-patient-revision-text">Silahkan segera lakukan perubahaan data pasien.</span>
                                 </td>
+                                <?php } elseif ($showSharedPendingPatientRevisionNotice) { ?>
+                                <td class="spt-document-cell spt-patient-revision-document-cell">
+                                    <?php
+                                    $sharedPendingNamaPembuat = trim((string) ($row['nama_pembuat'] ?? ''));
+                                    $sharedPendingUserLogin = trim((string) ($row['dibuat_oleh'] ?? ''));
+                                    $sharedPendingDibuatOleh = $sharedPendingNamaPembuat !== '' && $sharedPendingUserLogin !== ''
+                                        ? $sharedPendingNamaPembuat . ' - ' . $sharedPendingUserLogin
+                                        : ($sharedPendingNamaPembuat !== '' ? $sharedPendingNamaPembuat : ($sharedPendingUserLogin !== '' ? $sharedPendingUserLogin : '-'));
+                                    $sharedPendingUsername = $sharedPendingUserLogin !== '' ? $sharedPendingUserLogin : $sharedPendingDibuatOleh;
+                                    ?>
+                                    <span class="text-muted">Dokumen belum diperbarui oleh <?= htmlspecialchars($sharedPendingDibuatOleh, ENT_QUOTES, 'UTF-8'); ?>. Silahkan tunggu sampai <?= htmlspecialchars($sharedPendingUsername, ENT_QUOTES, 'UTF-8'); ?> selesai memperbarui data.</span>
+                                </td>
                                 <?php } elseif ($showPatientRevisionCostNotice) { ?>
                                 <td class="spt-document-cell">
                                     <span class="font-weight-bold">Menunggu Biaya Di Update oleh Admin.</span>
@@ -507,6 +525,7 @@
                                 $statusBiaya = trim((string) ($row['status_biaya'] ?? ''));
                                 $adminActionsReady = $statusSpt !== 'Menunggu'
                                     || ($statusBiaya === 'Selesai' && !empty($row['dokumen']));
+                                $canTransferPatient = $statusBiaya === 'Selesai' && !empty($row['dokumen']);
                                 if ($statusBiaya === 'Selesai') {
                                     $statusPengajuan = 'Selesai';
                                     $statusPengajuanClass = 'badge-success';
@@ -635,6 +654,11 @@
                                                     <button type="button" class="dropdown-item spt-grant-patient-access" data-id-spt="<?= (int) $row['id_spt']; ?>">
                                                         <i class="icon-user-check text-primary mr-2"></i> Berikan Akses Revisi Data
                                                     </button>
+                                                    <?php if ($isRole === 2) { ?>
+                                                    <button type="button" class="dropdown-item spt-open-patient-transfer<?= $canTransferPatient ? '' : ' disabled'; ?>" data-id-spt="<?= (int) $row['id_spt']; ?>" data-patient="<?= htmlspecialchars($row['nama_pasien'] ?? '-', ENT_QUOTES, 'UTF-8'); ?>" data-created-by="<?= htmlspecialchars($row['dibuat_oleh'] ?? '', ENT_QUOTES, 'UTF-8'); ?>"<?= $canTransferPatient ? '' : ' disabled aria-disabled="true" title="Perkiraan biaya dan dokumen SPT harus tersedia terlebih dahulu."'; ?>>
+                                                        <i class="icon-transmission text-warning mr-2"></i> Perpindahan Pasien
+                                                    </button>
+                                                    <?php } ?>
                                                 </div>
                                             </div>
                                         </div>
@@ -643,8 +667,8 @@
                                 <?php } elseif ($isRole === 3) { ?>
                                     <td class="spt-action-column spt-action-cell<?= $actionColumnVisible ? '' : ' d-none'; ?>">
                                         <div class="d-flex align-items-center spt-action-buttons">
-                                            <?php if ($showPatientRevisionNotice) { ?>
-                                                <button type="button" class="btn btn-sm btn-outline-secondary" disabled aria-disabled="true" title="Gunakan ikon pensil untuk mengubah data pasien" aria-label="Detail SPT dinonaktifkan saat revisi data pasien">
+                                            <?php if ($showPatientRevisionNotice || $showSharedPendingPatientRevisionNotice) { ?>
+                                                <button type="button" class="btn btn-sm btn-outline-secondary" disabled aria-disabled="true" title="Dokumen belum diperbarui oleh pembuat SPT" aria-label="Detail SPT dinonaktifkan sampai pembuat SPT selesai memperbarui data">
                                                     <i class="icon-eye"></i>
                                                 </button>
                                             <?php } else { ?>
@@ -652,7 +676,7 @@
                                                     <i class="icon-eye"></i>
                                                 </button>
                                             <?php } ?>
-                                            <?php if (!$isEditHistory && ($row['status_spt'] ?? '') === 'Draft') { ?>
+                                            <?php if (!$isEditHistory && empty($row['view_access_active']) && ($row['status_spt'] ?? '') === 'Draft') { ?>
                                                 <button type="button" class="btn btn-sm btn-outline-warning spt-edit-draft" data-id-spt="<?= (int) $row['id_spt']; ?>" title="Edit Draft SPT" aria-label="Edit Draft SPT">
                                                     <i class="icon-pencil7"></i>
                                                 </button>
@@ -666,6 +690,20 @@
                                                     <i class="icon-pencil7"></i>
                                                 </button>
                                                 <?php } ?>
+                                            <?php } ?>
+                                        </div>
+                                    </td>
+                                <?php } elseif ($isRole === 4 && !empty($row['view_access_active'])) { ?>
+                                    <td class="spt-action-column spt-action-cell">
+                                        <div class="d-flex align-items-center spt-action-buttons">
+                                            <?php if ($showPatientRevisionNotice || $statusPengajuan === 'Menunggu') { ?>
+                                                <button type="button" class="btn btn-sm btn-outline-secondary" disabled aria-disabled="true" title="Detail belum tersedia" aria-label="Detail SPT belum tersedia">
+                                                    <i class="icon-eye"></i>
+                                                </button>
+                                            <?php } else { ?>
+                                                <button type="button" class="btn btn-sm btn-outline-primary spt-view-detail" data-id-spt="<?= (int) $row['id_spt']; ?>" title="Lihat Detail SPT" aria-label="Lihat Detail SPT">
+                                                    <i class="icon-eye"></i>
+                                                </button>
                                             <?php } ?>
                                         </div>
                                     </td>
@@ -971,6 +1009,74 @@
         </div>
     </div>
 </div>
+
+<?php if ($isRole === 2) { ?>
+<div class="modal fade" id="modalPerpindahanPasien" tabindex="-1" role="dialog" aria-labelledby="modalPerpindahanPasienLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg" role="document">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title" id="modalPerpindahanPasienLabel">Perpindahan Pasien</h5>
+                <button type="button" class="close text-white" data-dismiss="modal" aria-label="Tutup"><span aria-hidden="true">&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="perpindahanPasienSptId" value="">
+                <input type="hidden" id="perpindahanPasienCreatedBy" value="">
+                <div class="alert alert-info">
+                    <i class="icon-info22 mr-1"></i>
+                    Atur akses user untuk pasien: <strong id="perpindahanPasienName">-</strong>
+                </div>
+                <div class="form-row align-items-end mb-3">
+                    <div class="col-md-5">
+                        <label for="perpindahanPasienRoleFilter">Role Akun</label>
+                        <select class="form-control" id="perpindahanPasienRoleFilter">
+                            <option value="">Semua Role</option>
+                            <option value="1">Superadmin</option>
+                            <option value="3">Perawat</option>
+                            <option value="4">Farmasi</option>
+                            <option value="5">Manajemen</option>
+                        </select>
+                    </div>
+                    <div class="col-md-7">
+                        <label for="perpindahanPasienSearch">Cari Username</label>
+                        <input type="search" class="form-control" id="perpindahanPasienSearch" placeholder="Cari username..." autocomplete="off">
+                    </div>
+                </div>
+                <div class="table-responsive">
+                        <table class="table table-bordered table-striped table-hover mb-0" id="tablePerpindahanPasien">
+                        <thead class="bg-light">
+                            <tr>
+                                <th class="text-center" style="width: 70px;">No</th>
+                                <th>Username</th>
+                                <th class="text-center" style="width: 150px;">Akses Views SPT</th>
+                            </tr>
+                        </thead>
+                        <tbody id="perpindahanPasienUsersBody">
+                            <tr>
+                                <td colspan="3" class="text-center text-muted py-4">
+                                     <i class="icon-spinner2 spinner mr-1"></i> Memuat user...
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="d-flex flex-wrap justify-content-between align-items-center mt-3" id="perpindahanPasienPagination" style="display: none !important;">
+                    <small class="text-muted" id="perpindahanPasienPaginationInfo"></small>
+                    <nav aria-label="Pagination user perpindahan pasien">
+                        <ul class="pagination pagination-sm mb-0" id="perpindahanPasienPaginationLinks"></ul>
+                    </nav>
+                </div>
+                <small class="form-text text-muted mt-2">Gunakan filter role atau pencarian untuk menemukan user yang akan diberi akses.</small>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-dismiss="modal">Tutup</button>
+                <button type="button" class="btn btn-primary" id="btnSavePerpindahanPasien" title="Simpan akses user">
+                    <i class="icon-floppy-disk mr-1"></i> Simpan Akses
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+<?php } ?>
 
 <?php
 $catatanJs = [];
@@ -1792,7 +1898,16 @@ foreach (($spt ?? []) as $sptRow) {
             html += '<dt class="col-sm-2">Diagnosa</dt><dd class="col-sm-10">' + escapeHtml(data.diagnosa || '-') + '</dd>';
             html += '<dt class="col-sm-2">Nama Pembuat SPT</dt><dd class="col-sm-10">' + escapeHtml(data.nama_pembuat || '-') + '</dd></dl></div>';
             html += '<div class="col-12"><h6 class="font-weight-semibold border-bottom pb-2">Status SPT</h6>';
-            html += '<div class="mb-3"><span class="badge ' + statusTampilanClass + ' mr-1">' + escapeHtml(statusTampilan) + '</span><span class="badge ' + statusBiayaClass + ' mr-1" data-status-biaya="' + escapeHtml(statusBiaya) + '">Biaya: ' + escapeHtml(statusBiaya) + '</span><span class="badge badge-light">Dibuat: ' + formatSptDate(data.created_at) + '</span></div>';
+            var viewAccessUsernames = Array.isArray(data.view_access_usernames)
+                ? data.view_access_usernames.filter(function(username) {
+                    return String(username || '').trim() !== '';
+                })
+                : [];
+            html += '<div class="mb-3"><span class="badge ' + statusTampilanClass + ' mr-1">' + escapeHtml(statusTampilan) + '</span><span class="badge ' + statusBiayaClass + ' mr-1" data-status-biaya="' + escapeHtml(statusBiaya) + '">Biaya: ' + escapeHtml(statusBiaya) + '</span><span class="badge badge-light mr-1">Dibuat: ' + formatSptDate(data.created_at) + '</span>';
+            if (viewAccessUsernames.length > 0) {
+                html += '<span class="badge badge-primary">Dibagikan Ke: ' + escapeHtml(viewAccessUsernames.join(', ')) + '</span>';
+            }
+            html += '</div>';
             if (data.pdf_ready && data.pdf_url) {
                 html += '<div class="mb-3"><a href="#" class="btn btn-sm btn-outline-danger mr-1 spt-generated-pdf-preview" data-document-url="' + escapeHtml(data.pdf_url) + '" data-document-name="SPT - ' + escapeHtml(data.nama_pasien || 'Dokumen') + '"><i class="icon-file-pdf mr-1"></i>Lihat PDF</a><a href="' + escapeHtml(data.pdf_download_url || data.pdf_url) + '" class="btn btn-sm btn-danger" target="_blank" rel="noopener"><i class="icon-download mr-1"></i>Download PDF</a></div>';
             }
@@ -2547,6 +2662,241 @@ foreach (($spt ?? []) as $sptRow) {
                 e.preventDefault();
                 saveNote($(this).data('id-spt'), $(this).closest('.spt-note-form'));
             }
+        });
+
+        $('#table-spt').on('click', '.spt-open-patient-transfer', function() {
+            var button = $(this);
+            $('#perpindahanPasienSptId').val(button.data('id-spt') || '');
+            $('#perpindahanPasienCreatedBy').val(button.data('created-by') || '');
+            $('#perpindahanPasienName').text(button.data('patient') || '-');
+            perpindahanPasienSelectedAccess = {};
+            perpindahanPasienCurrentPage = 1;
+            updatePerpindahanPasienSaveButton();
+            $('#modalPerpindahanPasien').modal('show');
+            loadPerpindahanPasienUsers();
+            loadPerpindahanPasienViewAccess();
+        });
+
+        var perpindahanPasienUsers = [];
+        var perpindahanPasienSelectedAccess = {};
+        var perpindahanPasienCurrentPage = 1;
+        var perpindahanPasienPageSize = 10;
+
+        function updatePerpindahanPasienSaveButton() {
+            var button = $('#btnSavePerpindahanPasien');
+            button.prop('disabled', false).attr('title', 'Simpan akses user');
+        }
+
+        function renderPerpindahanPasienPagination(totalItems, totalPages) {
+            var pagination = $('#perpindahanPasienPagination');
+            var info = $('#perpindahanPasienPaginationInfo');
+            var links = $('#perpindahanPasienPaginationLinks');
+
+            if (totalItems <= perpindahanPasienPageSize || totalPages <= 1) {
+                pagination.attr('style', 'display: none !important;');
+                info.text('');
+                links.empty();
+                return;
+            }
+
+            var start = ((perpindahanPasienCurrentPage - 1) * perpindahanPasienPageSize) + 1;
+            var end = Math.min(perpindahanPasienCurrentPage * perpindahanPasienPageSize, totalItems);
+            info.text('Menampilkan ' + start + ' sampai ' + end + ' dari ' + totalItems + ' user');
+
+            var html = '';
+            html += '<li class="page-item' + (perpindahanPasienCurrentPage === 1 ? ' disabled' : '') + '">';
+            html += '<button type="button" class="page-link spt-transfer-page" data-page="' + (perpindahanPasienCurrentPage - 1) + '" aria-label="Sebelumnya">&laquo;</button></li>';
+
+            for (var page = 1; page <= totalPages; page++) {
+                html += '<li class="page-item' + (page === perpindahanPasienCurrentPage ? ' active' : '') + '">';
+                html += '<button type="button" class="page-link spt-transfer-page" data-page="' + page + '">' + page + '</button></li>';
+            }
+
+            html += '<li class="page-item' + (perpindahanPasienCurrentPage === totalPages ? ' disabled' : '') + '">';
+            html += '<button type="button" class="page-link spt-transfer-page" data-page="' + (perpindahanPasienCurrentPage + 1) + '" aria-label="Berikutnya">&raquo;</button></li>';
+            links.html(html);
+            pagination.attr('style', '');
+        }
+
+        function renderPerpindahanPasienUsers() {
+            var body = $('#perpindahanPasienUsersBody');
+            var createdBy = String($('#perpindahanPasienCreatedBy').val() || '').trim().toLowerCase();
+            var selectedRole = String($('#perpindahanPasienRoleFilter').val() || '');
+            var search = String($('#perpindahanPasienSearch').val() || '').trim().toLowerCase();
+            var filteredUsers = perpindahanPasienUsers.filter(function(user) {
+                var matchesRole = !selectedRole || String(user.is_role || '') === selectedRole;
+                var matchesSearch = !search || String(user.username || '').toLowerCase().indexOf(search) !== -1;
+                return matchesRole && matchesSearch;
+            });
+
+            filteredUsers.sort(function(a, b) {
+                var aIsCreator = String(a.username || '').trim().toLowerCase() === createdBy;
+                var bIsCreator = String(b.username || '').trim().toLowerCase() === createdBy;
+                if (aIsCreator !== bIsCreator) {
+                    return aIsCreator ? -1 : 1;
+                }
+                return String(a.username || '').localeCompare(String(b.username || ''), undefined, { sensitivity: 'base' });
+            });
+
+            var totalItems = filteredUsers.length;
+            var totalPages = Math.max(1, Math.ceil(totalItems / perpindahanPasienPageSize));
+            if (perpindahanPasienCurrentPage > totalPages) {
+                perpindahanPasienCurrentPage = totalPages;
+            }
+
+            if (totalItems === 0) {
+                body.html('<tr><td colspan="3" class="text-center text-muted py-4">User tidak ditemukan.</td></tr>');
+                renderPerpindahanPasienPagination(0, 0);
+                return;
+            }
+
+            var offset = (perpindahanPasienCurrentPage - 1) * perpindahanPasienPageSize;
+            var pageUsers = filteredUsers.slice(offset, offset + perpindahanPasienPageSize);
+            var rows = '';
+            pageUsers.forEach(function(user, index) {
+                var userId = Number(user.id_user || 0);
+                var rawUsername = String(user.username || '-');
+                var username = escapeHtml(rawUsername);
+                var isCreator = rawUsername.trim().toLowerCase() === createdBy;
+                var creatorBadge = isCreator
+                    ? ' <span class="badge badge-primary ml-1">Pembuat SPT</span>'
+                    : '';
+                rows += '<tr>';
+                rows += '<td class="text-center">' + (offset + index + 1) + '</td>';
+                rows += '<td>' + username + creatorBadge + '</td>';
+                var checkboxId = 'spt-transfer-view-' + userId;
+                rows += '<td class="text-center"><div class="custom-control custom-checkbox d-inline-block">';
+                rows += '<input type="checkbox" class="custom-control-input spt-transfer-view-access" id="' + checkboxId + '" data-user-id="' + userId + '"' + (isCreator || perpindahanPasienSelectedAccess[userId] ? ' checked' : '') + (isCreator ? ' disabled' : '') + '>';
+                rows += '<label class="custom-control-label" for="' + checkboxId + '" title="' + (isCreator ? 'Akses pembuat SPT wajib aktif' : 'Akses Views ' + username) + '"><span class="sr-only">' + (isCreator ? 'Akses Views ' + username + ' wajib aktif' : 'Akses Views ' + username) + '</span></label>';
+                rows += '</div></td>';
+                rows += '</tr>';
+            });
+            body.html(rows);
+            renderPerpindahanPasienPagination(totalItems, totalPages);
+        }
+
+        function loadPerpindahanPasienUsers() {
+            var body = $('#perpindahanPasienUsersBody');
+            body.html('<tr><td colspan="3" class="text-center text-muted py-4"><i class="icon-spinner2 spinner mr-1"></i> Memuat user...</td></tr>');
+
+            $.ajax({
+                url: '<?= base_url('spt/get_users'); ?>',
+                type: 'GET',
+                dataType: 'json'
+            }).done(function(response) {
+                if (!response.success || !Array.isArray(response.users) || response.users.length === 0) {
+                    perpindahanPasienUsers = [];
+                    body.html('<tr><td colspan="3" class="text-center text-muted py-4">Belum ada user aktif.</td></tr>');
+                    updatePerpindahanPasienSaveButton();
+                    return;
+                }
+                perpindahanPasienUsers = response.users;
+                perpindahanPasienCurrentPage = 1;
+                renderPerpindahanPasienUsers();
+                updatePerpindahanPasienSaveButton();
+            }).fail(function(xhr) {
+                var message = (xhr.responseJSON && xhr.responseJSON.message) || 'Daftar user gagal dimuat.';
+                body.html('<tr><td colspan="3" class="text-center text-danger py-4">' + escapeHtml(message) + '</td></tr>');
+            });
+        }
+
+        function loadPerpindahanPasienViewAccess() {
+            var idSpt = Number($('#perpindahanPasienSptId').val() || 0);
+            if (!idSpt) {
+                return;
+            }
+
+            $.ajax({
+                url: '<?= base_url('spt/view_access'); ?>',
+                type: 'GET',
+                dataType: 'json',
+                data: { id_spt: idSpt }
+            }).done(function(response) {
+                if (!response.success || !Array.isArray(response.user_ids)) {
+                    return;
+                }
+                perpindahanPasienSelectedAccess = {};
+                response.user_ids.forEach(function(userId) {
+                    perpindahanPasienSelectedAccess[String(userId)] = true;
+                });
+                renderPerpindahanPasienUsers();
+                updatePerpindahanPasienSaveButton();
+            });
+        }
+
+        $('#perpindahanPasienRoleFilter, #perpindahanPasienSearch').on('change keyup', function() {
+            perpindahanPasienCurrentPage = 1;
+            renderPerpindahanPasienUsers();
+        });
+
+        $('#perpindahanPasienPaginationLinks').on('click', '.spt-transfer-page', function() {
+            var button = $(this);
+            if (button.closest('.page-item').hasClass('disabled') || button.closest('.page-item').hasClass('active')) {
+                return;
+            }
+            perpindahanPasienCurrentPage = Number(button.data('page')) || 1;
+            renderPerpindahanPasienUsers();
+        });
+
+        $('#perpindahanPasienUsersBody').on('change', '.spt-transfer-view-access', function() {
+            var userId = String($(this).data('user-id') || '');
+            if (userId) {
+                perpindahanPasienSelectedAccess[userId] = $(this).prop('checked');
+                updatePerpindahanPasienSaveButton();
+            }
+        });
+
+        $('#btnSavePerpindahanPasien').on('click', function() {
+            var button = $(this);
+            var idSpt = Number($('#perpindahanPasienSptId').val() || 0);
+            var userIds = Object.keys(perpindahanPasienSelectedAccess).filter(function(userId) {
+                return perpindahanPasienSelectedAccess[userId] === true;
+            });
+            if (!idSpt) {
+                updatePerpindahanPasienSaveButton();
+                return;
+            }
+
+            button.prop('disabled', true).addClass('disabled').html('<i class="icon-spinner2 spinner mr-1"></i> Menyimpan...');
+            $.ajax({
+                url: '<?= base_url('spt/save_view_access'); ?>',
+                type: 'POST',
+                dataType: 'json',
+                data: { id_spt: idSpt, user_ids: userIds }
+            }).done(function(response) {
+                if (!response.success) {
+                    Swal.fire({ icon: 'error', title: 'Gagal', text: response.message || 'Akses lihat SPT gagal disimpan.', confirmButtonText: 'Tutup', customClass: { icon: 'spt-swal-icon' } });
+                    return;
+                }
+                perpindahanPasienSelectedAccess = {};
+                (response.active_user_ids || []).forEach(function(userId) {
+                    perpindahanPasienSelectedAccess[String(userId)] = true;
+                });
+                renderPerpindahanPasienUsers();
+                Swal.fire({ icon: 'success', title: 'Berhasil', text: response.message || 'Akses lihat SPT berhasil disimpan.', showConfirmButton: false, timer: 1500, customClass: { icon: 'spt-swal-icon' } });
+            }).fail(function(xhr) {
+                var response = xhr.responseJSON || {};
+                Swal.fire({ icon: 'error', title: 'Gagal', text: response.message || 'Akses lihat SPT gagal disimpan.', confirmButtonText: 'Tutup', customClass: { icon: 'spt-swal-icon' } });
+            }).always(function() {
+                button.removeClass('disabled').html('<i class="icon-floppy-disk mr-1"></i> Simpan Akses');
+                updatePerpindahanPasienSaveButton();
+            });
+        });
+
+        $('#modalPerpindahanPasien').on('hidden.bs.modal', function() {
+            $('#perpindahanPasienSptId').val('');
+            $('#perpindahanPasienCreatedBy').val('');
+            $('#perpindahanPasienName').text('-');
+            $('#perpindahanPasienRoleFilter').val('');
+            $('#perpindahanPasienSearch').val('');
+            perpindahanPasienUsers = [];
+            perpindahanPasienSelectedAccess = {};
+            perpindahanPasienCurrentPage = 1;
+            updatePerpindahanPasienSaveButton();
+            $('#perpindahanPasienPagination').attr('style', 'display: none !important;');
+            $('#perpindahanPasienPaginationInfo').text('');
+            $('#perpindahanPasienPaginationLinks').empty();
+            $('#tablePerpindahanPasien input[type="checkbox"]').prop('checked', false);
         });
 
     });
