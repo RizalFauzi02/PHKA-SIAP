@@ -1,7 +1,7 @@
 <?php $isRole = (int) ($_SESSION['is_role'] ?? 0); ?>
 <?php $showEditHistory = !empty($showEditHistory); ?>
-<?php $isHistoryViewer = in_array($isRole, [1, 2, 3], true); ?>
-<?php $showActionColumn = $isRole === 1 || $isRole === 2 || $isRole === 3 || ($showEditHistory && $isHistoryViewer); ?>
+<?php $isHistoryViewer = in_array($isRole, [1, 2, 3, 5], true); ?>
+<?php $showActionColumn = $isRole === 1 || $isRole === 2 || $isRole === 3 || $isRole === 5 || ($showEditHistory && $isHistoryViewer); ?>
 <?php $actionColumnVisible = $showActionColumn; ?>
 
 <style>
@@ -391,7 +391,7 @@
                             <?php $isOwnSuperadminDraft = $isRole === 1
                                 && (int) ($row['created_by'] ?? 0) === (int) ($_SESSION['id_user'] ?? 0)
                                 && ($row['status_spt'] ?? '') === 'Draft'; ?>
-                            <?php $showPatientRevisionNotice = in_array($isRole, [1, 2, 3], true)
+                            <?php $showPatientRevisionNotice = in_array($isRole, [1, 2, 3, 5], true)
                                 && !$showEditHistory
                                 && !empty($row['edit_access_active'])
                                 && ($row['edit_access_type'] ?? '') === 'data_pasien'; ?>
@@ -402,7 +402,7 @@
                                 && ($row['status_spt'] ?? '') === 'Menunggu'
                                 && ($row['status_biaya'] ?? '') !== 'Selesai'; ?>
                             <?php $perkiraanBiayaTotal = $row['perkiraan_biaya_total'] ?? null; ?>
-                            <?php $showCostNotice = in_array($isRole, [1, 2], true)
+                            <?php $showCostNotice = in_array($isRole, [1, 2, 5], true)
                                 && !$showEditHistory
                                 && ($perkiraanBiayaTotal === null
                                     || $perkiraanBiayaTotal === ''
@@ -580,7 +580,7 @@
                                             <?php } ?>
                                         </div>
                                     </td>
-                                <?php } elseif (in_array($isRole, [1, 2], true)) { ?>
+                                <?php } elseif (in_array($isRole, [1, 2, 5], true)) { ?>
                                     <td class="spt-action-column">
                                         <?php if ($isOwnSuperadminDraft && !$showEditHistory) { ?>
                                             <div class="d-flex align-items-center spt-action-buttons">
@@ -698,7 +698,7 @@
 </div>
 <!-- /content area -->
 
-<?php if ($isRole === 1 || $isRole === 2) { ?>
+<?php if ($isRole === 1 || $isRole === 2 || $isRole === 5) { ?>
 <!-- Modal download Excel -->
 <div class="modal fade" id="modalDownloadExcel" tabindex="-1" role="dialog" aria-labelledby="modalDownloadExcelLabel" aria-hidden="true">
     <div class="modal-dialog" role="document">
@@ -889,7 +889,7 @@
                         <i class="icon-paperplane mr-1"></i> Ajukan ke Admin
                     </button>
                 <?php } ?>
-                <?php if ($isRole === 1 || $isRole === 2) { ?>
+                <?php if ($isRole === 1 || $isRole === 2 || $isRole === 5) { ?>
                     <button type="button" id="btnSaveSptCost" class="btn btn-primary d-none" data-id-spt="">
                         <i class="icon-floppy-disk mr-1"></i> Simpan
                     </button>

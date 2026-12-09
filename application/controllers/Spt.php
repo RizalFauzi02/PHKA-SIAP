@@ -22,7 +22,7 @@ class Spt extends CI_Controller
     {
         $role = (int) $this->session->userdata('is_role');
 
-        return in_array($role, [1, 2], true)
+        return in_array($role, [1, 2, 5], true)
             ? null
             : (int) $this->session->userdata('id_user');
     }
@@ -192,7 +192,7 @@ class Spt extends CI_Controller
         $role = (int) $this->session->userdata('is_role');
         $userId = (int) $this->session->userdata('id_user');
 
-        if (!in_array($role, [1, 2, 3], true)) {
+        if (!in_array($role, [1, 2, 3, 5], true)) {
             return false;
         }
 
@@ -223,6 +223,20 @@ class Spt extends CI_Controller
             'PasienPulang' => '',
             'log_WA'       => '',
             'MtcMode'      => ''
+        ];
+        $this->data['menuManajemen'] = [
+            'Dashboard'     => '',
+            'data_pasien'   => '',
+            'log_WA'        => '',
+            'status_pesan'  => ''
+        ];
+        $this->data['dropdownManajemen'] = [
+            'nav'   => '',
+            'style' => ''
+        ];
+        $this->data['linkManajemen'] = [
+            'linkLapLogWA'  => '',
+            'linkLapPasien' => ''
         ];
         $this->data['dropdownSuperAdmin'] = [
             'nav'   => '',
@@ -268,9 +282,9 @@ class Spt extends CI_Controller
                 ));
                 $spt = array_merge($spt, $ownDrafts);
             }
-            if (in_array($role, [1, 2, 3], true)) {
+            if (in_array($role, [1, 2, 3, 5], true)) {
                 // Perawat, Admin, dan Superadmin tetap melihat baris lama yang sedang menunggu revisi.
-                $pendingOwnerFilter = $role === 2
+                $pendingOwnerFilter = in_array($role, [2, 5], true)
                     ? (int) $this->session->userdata('id_user')
                     : $ownerFilter;
                 $spt = array_merge($spt, $this->M_spt->getPendingEditSources($pendingOwnerFilter));
@@ -329,7 +343,7 @@ class Spt extends CI_Controller
         }
         unset($row);
 
-        if (in_array((int) $this->session->userdata('is_role'), [1, 2, 3], true) && !empty($sptIds)) {
+        if (in_array((int) $this->session->userdata('is_role'), [1, 2, 3, 5], true) && !empty($sptIds)) {
             $accessRows = $this->M_spt->getActiveEditAccessBySptIds(
                 $sptIds,
                 (int) $this->session->userdata('id_user')
@@ -355,7 +369,7 @@ class Spt extends CI_Controller
 
     public function export_excel()
     {
-        if (!in_array((int) $this->session->userdata('is_role'), [1, 2], true)) {
+        if (!in_array((int) $this->session->userdata('is_role'), [1, 2, 5], true)) {
             show_error('Akses tidak diizinkan.', 403);
         }
 
@@ -513,7 +527,7 @@ class Spt extends CI_Controller
             $spt = $this->M_spt->getSptDetailById($idSpt);
             $role = (int) $this->session->userdata('is_role');
             $userId = (int) $this->session->userdata('id_user');
-            if (!$spt || !in_array($role, [1, 2, 3], true) || ($role === 3 && (int) ($spt['created_by'] ?? 0) !== $userId)) {
+            if (!$spt || !in_array($role, [1, 2, 3, 5], true) || ($role === 3 && (int) ($spt['created_by'] ?? 0) !== $userId)) {
                 show_error('Akses tidak diizinkan.', 403);
             }
             $document = $this->M_spt->getDocumentById($idDocument, $idSpt);
@@ -525,7 +539,7 @@ class Spt extends CI_Controller
             $spt = $this->M_spt->getSptDetailById($idSpt);
             $role = (int) $this->session->userdata('is_role');
             $userId = (int) $this->session->userdata('id_user');
-            if (!$spt || !in_array($role, [1, 2, 3], true) || ($role === 3 && (int) ($spt['created_by'] ?? 0) !== $userId)) {
+            if (!$spt || !in_array($role, [1, 2, 3, 5], true) || ($role === 3 && (int) ($spt['created_by'] ?? 0) !== $userId)) {
                 show_error('Akses tidak diizinkan.', 403);
             }
             $document = $spt ? [
@@ -568,7 +582,7 @@ class Spt extends CI_Controller
                 ->set_output(json_encode(['success' => false, 'message' => 'Anda tidak memiliki akses ke detail SPT ini.']));
         }
 
-        if (!in_array($role, [1, 2, 3], true)) {
+        if (!in_array($role, [1, 2, 3, 5], true)) {
             return $this->output
                 ->set_status_header(403)
                 ->set_output(json_encode(['success' => false, 'message' => 'Akses tidak diizinkan.']));
@@ -1383,7 +1397,7 @@ class Spt extends CI_Controller
     {
         $this->output->set_content_type('application/json');
 
-        if (!in_array((int) $this->session->userdata('is_role'), [1, 2], true)) {
+        if (!in_array((int) $this->session->userdata('is_role'), [1, 2, 5], true)) {
             return $this->output
                 ->set_status_header(403)
                 ->set_output(json_encode([
@@ -1468,7 +1482,7 @@ class Spt extends CI_Controller
                 ->set_output(json_encode(['success' => false, 'message' => 'Metode request tidak diizinkan.']));
         }
 
-        if (!in_array((int) $this->session->userdata('is_role'), [1, 2], true)) {
+        if (!in_array((int) $this->session->userdata('is_role'), [1, 2, 5], true)) {
             return $this->output
                 ->set_status_header(403)
                 ->set_output(json_encode(['success' => false, 'message' => 'Hanya Admin atau Superadmin yang dapat mengisi perkiraan biaya.']));
@@ -1528,7 +1542,7 @@ class Spt extends CI_Controller
             ->set_status_header(410)
             ->set_output(json_encode(['success' => false, 'message' => 'Alur edit dokumen lama sudah tidak tersedia.']));
 
-        if (!in_array((int) $this->session->userdata('is_role'), [1, 2], true)) {
+        if (!in_array((int) $this->session->userdata('is_role'), [1, 2, 5], true)) {
             return $this->output
                 ->set_status_header(403)
                 ->set_output(json_encode(['success' => false, 'message' => 'Anda tidak memiliki akses untuk memberikan izin edit.']));
@@ -1565,7 +1579,7 @@ class Spt extends CI_Controller
     public function grant_patient_revision_access()
     {
         $this->output->set_content_type('application/json');
-        if (!in_array((int) $this->session->userdata('is_role'), [1, 2], true)) {
+        if (!in_array((int) $this->session->userdata('is_role'), [1, 2, 5], true)) {
             return $this->output->set_status_header(403)->set_output(json_encode([
                 'success' => false,
                 'message' => 'Anda tidak memiliki akses untuk memberikan izin revisi data.'
@@ -1624,7 +1638,7 @@ class Spt extends CI_Controller
     {
         $this->output->set_content_type('application/json');
         $role = (int) $this->session->userdata('is_role');
-        if (!in_array($role, [1, 2, 3], true)) {
+        if (!in_array($role, [1, 2, 3, 5], true)) {
             return $this->output->set_status_header(403)->set_output(json_encode([
                 'success' => false,
                 'message' => 'Anda tidak memiliki akses untuk melihat histori revisi.'
@@ -1655,7 +1669,7 @@ class Spt extends CI_Controller
     {
         $this->output->set_content_type('application/json');
         $userId = (int) $this->session->userdata('id_user');
-        if (!in_array((int) $this->session->userdata('is_role'), [1, 2, 3], true)) {
+        if (!in_array((int) $this->session->userdata('is_role'), [1, 2, 3, 5], true)) {
             return $this->output->set_status_header(403)->set_output(json_encode([
                 'success' => false,
                 'message' => 'Hanya Perawat atau pembuat SPT Admin/Superadmin yang dapat menyimpan revisi data pasien.'
@@ -1974,7 +1988,7 @@ class Spt extends CI_Controller
     {
         $this->output->set_content_type('application/json');
 
-        if (!in_array((int) $this->session->userdata('is_role'), [1, 2], true)) {
+        if (!in_array((int) $this->session->userdata('is_role'), [1, 2, 5], true)) {
             return $this->output
                 ->set_status_header(403)
                 ->set_output(json_encode([

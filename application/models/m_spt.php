@@ -278,7 +278,7 @@ class M_spt extends CI_Model
                 ->group_end();
         }
 
-        if (in_array((int) $role, [1, 2], true)) {
+        if (in_array((int) $role, [1, 2, 5], true)) {
             $query->where('inp_spt.status_spt !=', 'Draft');
         }
 

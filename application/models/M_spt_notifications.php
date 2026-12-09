@@ -69,7 +69,7 @@ class M_spt_notifications extends CI_Model
                 ->from('tbl_user')
                 ->where('is_active', 1)
                 ->group_start()
-                    ->where_in('is_role', [1, 2])
+                    ->where_in('is_role', [1, 2, 5])
                     ->or_where('id_user', (int) $context['created_by'])
                 ->group_end()
                 ->where('id_user !=', (int) $actorUserId)

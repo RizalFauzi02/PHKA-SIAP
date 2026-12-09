@@ -264,6 +264,12 @@
                             </span>
                         </a>
                     </li>
+                    <li class="nav-item">
+                        <a href="<?= base_url('spt'); ?>" class="nav-link">
+                            <i class="icon-book"></i>
+                            <span> SPT </span>
+                        </a>
+                    </li>
                     <li class="nav-item-header">
                         <div class="text-uppercase font-size-xs line-height-xs">Dropdown Menu</div> <i class="icon-menu" title="Main"></i>
                     </li>
