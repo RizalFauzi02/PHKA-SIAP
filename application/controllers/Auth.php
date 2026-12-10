@@ -25,6 +25,123 @@ class Auth extends CI_Controller
         $this->template->load('template/auth/template', 'auth/login', $this->data);
     }
 
+    /**
+     * Generate and render the current login CAPTCHA as a PNG image.
+     */
+    public function captcha()
+    {
+        $code = $this->createCaptchaChallenge();
+        $width = 300;
+        $height = 82;
+        $image = imagecreatetruecolor($width, $height);
+
+        $background = imagecolorallocate($image, 248, 250, 252);
+        $border = imagecolorallocate($image, 210, 220, 228);
+        imagefill($image, 0, 0, $background);
+        imagerectangle($image, 0, 0, $width - 1, $height - 1, $border);
+
+        // Add moderate noise so the code remains readable while resisting simple OCR.
+        for ($i = 0; $i < 120; $i++) {
+            $noise = imagecolorallocate($image, random_int(120, 205), random_int(120, 205), random_int(120, 205));
+            $noiseX = random_int(4, $width - 5);
+            $noiseY = random_int(4, $height - 5);
+            imagesetpixel($image, $noiseX, $noiseY, $noise);
+            if (random_int(0, 3) === 0) {
+                imagesetpixel($image, min($width - 5, $noiseX + 1), $noiseY, $noise);
+            }
+        }
+
+        for ($i = 0; $i < 4; $i++) {
+            $line = imagecolorallocate($image, random_int(110, 175), random_int(110, 175), random_int(110, 175));
+            imageline($image, random_int(0, 45), random_int(8, $height - 8), random_int($width - 45, $width), random_int(8, $height - 8), $line);
+        }
+
+        // Scale GD's built-in font so the CAPTCHA remains readable without relying
+        // on a font file that may not exist on every server.
+        // Center the four-digit code in the 300px-wide image.
+        $x = 72;
+        for ($i = 0; $i < strlen($code); $i++) {
+            $textColor = imagecolorallocate($image, random_int(15, 60), random_int(15, 60), random_int(15, 60));
+            $digitImage = imagecreatetruecolor(12, 20);
+            imagefill($digitImage, 0, 0, $background);
+            imagestring($digitImage, 5, 1, 2, $code[$i], $textColor);
+            $rotatedDigit = imagerotate($digitImage, random_int(-10, 10), $background);
+            imagecopyresampled(
+                $image,
+                $rotatedDigit,
+                $x,
+                random_int(17, 28),
+                0,
+                0,
+                34,
+                48,
+                imagesx($rotatedDigit),
+                imagesy($rotatedDigit)
+            );
+            imagedestroy($rotatedDigit);
+            imagedestroy($digitImage);
+            $x += 39;
+        }
+
+        // Draw a lighter interference layer over the digits so they are less
+        // obvious to automated readers while remaining readable to people.
+        for ($i = 0; $i < 35; $i++) {
+            $overlayNoise = imagecolorallocatealpha($image, random_int(100, 170), random_int(100, 170), random_int(100, 170), 45);
+            imagesetpixel($image, random_int(55, $width - 55), random_int(12, $height - 12), $overlayNoise);
+        }
+
+        for ($i = 0; $i < 6; $i++) {
+            $overlayLine = imagecolorallocatealpha($image, random_int(90, 150), random_int(90, 150), random_int(90, 150), 55);
+            imageline($image, random_int(45, 70), random_int(10, $height - 10), random_int($width - 70, $width - 45), random_int(10, $height - 10), $overlayLine);
+        }
+
+        header('Content-Type: image/png');
+        header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+        imagepng($image);
+        imagedestroy($image);
+        exit;
+    }
+
+    private function createCaptchaChallenge()
+    {
+        $code = str_pad((string) random_int(0, 9999), 4, '0', STR_PAD_LEFT);
+        $this->session->set_userdata(array(
+            'auth_captcha_hash' => hash('sha256', $code),
+            'auth_captcha_expires_at' => time() + 180,
+            'auth_captcha_used' => false,
+        ));
+
+        return $code;
+    }
+
+    private function validateCaptcha($submittedCode)
+    {
+        $storedHash = (string) $this->session->userdata('auth_captcha_hash');
+        $expiresAt = (int) $this->session->userdata('auth_captcha_expires_at');
+        $isUsed = (bool) $this->session->userdata('auth_captcha_used');
+
+        // Consume the challenge before checking it: every submit is one attempt.
+        $this->session->unset_userdata(array(
+            'auth_captcha_hash',
+            'auth_captcha_expires_at',
+            'auth_captcha_used',
+        ));
+
+        if ($submittedCode === '') {
+            return 'CAPTCHA wajib diisi.';
+        }
+
+        if ($isUsed || $storedHash === '' || $expiresAt < time()) {
+            return 'CAPTCHA sudah kedaluwarsa. Silakan muat ulang CAPTCHA.';
+        }
+
+        if (!preg_match('/^[0-9]{4}$/', $submittedCode) || !hash_equals($storedHash, hash('sha256', $submittedCode))) {
+            return 'CAPTCHA salah. Silakan muat ulang CAPTCHA.';
+        }
+
+        return true;
+    }
+
     public function register()
     {
         $this->data['title'] = 'Regsiter';
@@ -36,6 +153,20 @@ class Auth extends CI_Controller
     {
         $this->data['username'] = $this->input->post('username');
         $this->data['password'] = $this->input->post('password');
+
+        $captchaResult = $this->validateCaptcha((string) $this->input->post('captcha'));
+        if ($captchaResult !== true) {
+            $this->session->set_flashdata('pesan', "
+            <script>
+               Swal.fire({
+                    icon: 'error',
+                    title: 'Oops..! ',
+                    text: '" . $captchaResult . "',
+                    })
+            </script>
+            ");
+            redirect('/');
+        }
 
         $getUser = $this->M_login->getUser($this->data['username']);
 

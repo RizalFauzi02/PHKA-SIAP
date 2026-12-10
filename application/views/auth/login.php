@@ -18,22 +18,26 @@
                     </div>
                 </div>
 
-                <div class="form-group form-group-feedback form-group-feedback-left">
+                <div class="form-group form-group-feedback form-group-feedback-left auth-password-field">
                     <input type="password" name="password" class="form-control" id="inputPW" placeholder="Password">
                     <div class="form-control-feedback">
                         <i class="icon-lock2 text-muted"></i>
                     </div>
+                    <button type="button" class="auth-password-toggle" id="togglePassword" aria-label="Tampilkan password" aria-pressed="false" title="Tampilkan password">
+                        <i class="icon-eye text-muted auth-password-toggle-icon" aria-hidden="true"></i>
+                    </button>
                 </div>
 
-                <div class="form-group d-flex align-items-center">
-                    <div class="form-check mb-0">
-                        <label class="form-check-label">
-                            <input type="checkbox" onclick="showPassword()" class="form-input-styled" data-fouc>
-                            Tampilkan Password
-                        </label>
+                <div class="form-group auth-captcha-card">
+                    <div class="auth-captcha-title">Masukkan 4 angka pada gambar</div>
+                    <div class="auth-captcha-preview">
+                        <img id="authCaptchaImage" class="auth-captcha-image" src="<?= base_url('auth/captcha'); ?>" alt="CAPTCHA empat angka">
+                        <button type="button" id="refreshAuthCaptcha" class="auth-captcha-refresh" aria-label="Muat ulang CAPTCHA" title="Muat ulang CAPTCHA">
+                            <span aria-hidden="true">&#8635;</span>
+                        </button>
                     </div>
-
-                    <!-- <a href="<?= base_url('auth/forgot') ?>" class="ml-auto">Lupa Password?</a> -->
+                    <input type="text" name="captcha" id="authCaptchaInput" class="form-control" placeholder="Masukkan 4 angka" inputmode="numeric" pattern="[0-9]{4}" minlength="4" maxlength="4" autocomplete="off" required>
+                    <small id="authCaptchaTimer" class="auth-captcha-help">Berlaku 3:00 menit. Satu percobaan.</small>
                 </div>
 
                 <div class="form-group">
@@ -68,14 +72,151 @@
         </div>
     </form>
     <!-- /login form -->
-    <script>
-        function showPassword() {
-            var x = document.getElementById("inputPW");
-            if (x.type === "password") {
-                x.type = "text";
-            } else {
-                x.type = "password";
-            }
+    <style>
+        .auth-password-field {
+            position: relative;
         }
+
+        .auth-password-field .form-control {
+            padding-right: 42px;
+        }
+
+        .auth-password-toggle {
+            position: absolute;
+            top: 0;
+            right: 0;
+            width: 42px;
+            height: 100%;
+            padding: 0;
+            border: 0;
+            background: transparent;
+            cursor: pointer;
+            z-index: 2;
+        }
+
+        .auth-password-toggle:focus {
+            outline: none;
+            box-shadow: none;
+        }
+
+        .auth-captcha-card {
+            padding: 14px;
+            border: 1px solid #d9e2e8;
+            border-radius: 7px;
+            background: #f8fafb;
+        }
+
+        .auth-captcha-title {
+            margin-bottom: 10px;
+            color: #17324d;
+            font-weight: 600;
+        }
+
+        .auth-captcha-preview {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 10px;
+        }
+
+        .auth-captcha-image {
+            display: block;
+            width: 100%;
+            height: 82px;
+            flex: 1;
+            min-width: 0;
+            border: 1px solid #d9e2e8;
+            border-radius: 6px;
+            background: #fff;
+        }
+
+        .auth-captcha-refresh {
+            width: 42px;
+            height: 42px;
+            flex: 0 0 42px;
+            border: 1px solid #cbd8e0;
+            border-radius: 6px;
+            background: #fff;
+            color: #006b95;
+            font-size: 25px;
+            line-height: 1;
+            cursor: pointer;
+        }
+
+        .auth-captcha-refresh:focus {
+            outline: none;
+            box-shadow: none;
+        }
+
+        .auth-captcha-help {
+            display: block;
+            margin-top: 8px;
+            color: #35556f;
+        }
+    </style>
+    <script>
+        (function() {
+            var passwordInput = document.getElementById('inputPW');
+            var toggleButton = document.getElementById('togglePassword');
+            var toggleIcon = toggleButton ? toggleButton.querySelector('.auth-password-toggle-icon') : null;
+
+            if (!passwordInput || !toggleButton || !toggleIcon) return;
+
+            toggleButton.addEventListener('click', function() {
+                var isVisible = passwordInput.type === 'text';
+                passwordInput.type = isVisible ? 'password' : 'text';
+                toggleIcon.classList.toggle('icon-eye', isVisible);
+                toggleIcon.classList.toggle('icon-eye-blocked', !isVisible);
+                toggleButton.setAttribute('aria-pressed', isVisible ? 'false' : 'true');
+                toggleButton.setAttribute('aria-label', isVisible ? 'Tampilkan password' : 'Sembunyikan password');
+                toggleButton.setAttribute('title', isVisible ? 'Tampilkan password' : 'Sembunyikan password');
+            });
+        })();
+
+        (function() {
+            var captchaImage = document.getElementById('authCaptchaImage');
+            var refreshButton = document.getElementById('refreshAuthCaptcha');
+            var captchaInput = document.getElementById('authCaptchaInput');
+            var timerLabel = document.getElementById('authCaptchaTimer');
+            var timer;
+            var remainingSeconds = 180;
+
+            if (!captchaImage || !refreshButton || !captchaInput || !timerLabel) return;
+
+            function updateTimer() {
+                var minutes = Math.floor(remainingSeconds / 60);
+                var seconds = remainingSeconds % 60;
+                timerLabel.textContent = 'Berlaku ' + minutes + ':' + (seconds < 10 ? '0' : '') + seconds + ' menit. Satu percobaan.';
+            }
+
+            function startTimer() {
+                window.clearInterval(timer);
+                remainingSeconds = 180;
+                updateTimer();
+                timer = window.setInterval(function() {
+                    remainingSeconds -= 1;
+                    if (remainingSeconds <= 0) {
+                        remainingSeconds = 0;
+                        window.clearInterval(timer);
+                        timerLabel.textContent = 'CAPTCHA kedaluwarsa. Silakan muat ulang CAPTCHA.';
+                        return;
+                    }
+                    updateTimer();
+                }, 1000);
+            }
+
+            refreshButton.addEventListener('click', function() {
+                captchaImage.src = '<?= base_url('auth/captcha'); ?>?t=' + Date.now();
+                captchaInput.value = '';
+                captchaInput.focus();
+                startTimer();
+            });
+
+            captchaInput.addEventListener('input', function() {
+                captchaInput.value = captchaInput.value.replace(/[^0-9]/g, '').slice(0, 4);
+            });
+
+            startTimer();
+        })();
     </script>
 </div>
