@@ -1,8 +1,9 @@
 ====== Dibawah ini table SPT =======
-1. inp_spt✅
-2. spt_catatan✅
-3. spt_dokumen✅
-4. spt_notifications✅
-5. spt_edit_access✅
-6. spt_detail✅
+1. inp_spt
+2. spt_catatan
+3. spt_dokumen
+4. spt_notifications
+5. spt_edit_access
+6. spt_detail
 7. spt_edit_history
+8. spt_view_access

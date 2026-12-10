@@ -155,6 +155,13 @@
         width: 70px;
     }
 
+    .spt-detail-input {
+        min-height: 38px;
+        resize: none;
+        overflow: hidden;
+        line-height: 1.5;
+    }
+
     .spt-table-filter {
         width: auto;
         min-width: 170px;
@@ -1591,12 +1598,24 @@ foreach (($spt ?? []) as $sptRow) {
         function addSptDetailRow(pemeriksaan, indikasi) {
             var row = $('<tr></tr>');
             row.append('<td class="spt-detail-number text-center"></td>');
-            row.append($('<td></td>').append($('<input>', { type: 'text', name: 'pemeriksaan[]', class: 'form-control spt-detail-input', maxlength: 255, required: true, value: pemeriksaan || '' })));
-            row.append($('<td></td>').append($('<input>', { type: 'text', name: 'indikasi[]', class: 'form-control spt-detail-input', maxlength: 500, required: true, value: indikasi || '' })));
+            row.append($('<td></td>').append($('<textarea>', { name: 'pemeriksaan[]', class: 'form-control spt-detail-input', maxlength: 255, required: true, rows: 1 }).val(pemeriksaan || '')));
+            row.append($('<td></td>').append($('<textarea>', { name: 'indikasi[]', class: 'form-control spt-detail-input', maxlength: 500, required: true, rows: 1 }).val(indikasi || '')));
             row.append('<td class="text-center"><button type="button" class="btn btn-sm btn-outline-danger spt-detail-remove" title="Hapus baris"><i class="icon-trash"></i></button></td>');
             $('#sptDetailRows').append(row);
+            row.find('.spt-detail-input').each(function() {
+                autoGrowSptDetailInput(this);
+            });
             renumberSptDetailRows();
         }
+
+        function autoGrowSptDetailInput(input) {
+            input.style.height = 'auto';
+            input.style.height = input.scrollHeight + 'px';
+        }
+
+        $('#sptDetailRows').on('input', '.spt-detail-input', function() {
+            autoGrowSptDetailInput(this);
+        });
 
         $('#btnTambahSptDetail').on('click', function() {
             addSptDetailRow();
