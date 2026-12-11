@@ -81,7 +81,25 @@
         border-bottom-color: #dc3545 !important;
     }
 
+    .spt-cancel-notice-document-cell {
+        position: relative;
+        overflow: visible !important;
+        background-color: #fff3f3 !important;
+        border-right-color: #dc3545 !important;
+        border-top-color: #dc3545 !important;
+        border-bottom-color: #dc3545 !important;
+    }
+
     .spt-cost-notice-placeholder {
+        color: transparent;
+        background-color: #fff3f3 !important;
+        border-left-color: transparent !important;
+        border-right-color: transparent !important;
+        border-top-color: #dc3545 !important;
+        border-bottom-color: #dc3545 !important;
+    }
+
+    .spt-cancel-notice-placeholder {
         color: transparent;
         background-color: #fff3f3 !important;
         border-left-color: transparent !important;
@@ -110,11 +128,33 @@
         transform: translateY(-50%);
     }
 
+    .spt-cancel-info-button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 2rem;
+        height: 2rem;
+        padding: 0;
+        border: 0;
+        border-radius: 50%;
+        background-color: #dc3545;
+        color: #fff;
+        cursor: pointer;
+    }
+
+    .spt-cancel-info-button:hover,
+    .spt-cancel-info-button:focus {
+        background-color: #bd2130;
+        color: #fff;
+        outline: none;
+    }
+
     @media (max-width: 767.98px) {
         .spt-patient-revision-text,
         .spt-cost-notice-text {
             font-size: .10rem !important;
         }
+
     }
 
     .spt-document-link {
@@ -144,6 +184,49 @@
     .spt-detail-table th,
     .spt-detail-table td {
         vertical-align: middle;
+    }
+
+    .spt-admin-cost-table {
+        width: 100%;
+        table-layout: fixed;
+    }
+
+    .spt-admin-cost-table th,
+    .spt-admin-cost-table td {
+        overflow-wrap: anywhere;
+        word-break: break-word;
+        white-space: normal;
+    }
+
+    .spt-admin-cost-table th:first-child,
+    .spt-admin-cost-table td:first-child {
+        width: 7%;
+    }
+
+    .spt-admin-cost-table th:nth-child(2),
+    .spt-admin-cost-table td:nth-child(2) {
+        width: 20%;
+    }
+
+    .spt-admin-cost-table th:nth-child(3),
+    .spt-admin-cost-table td:nth-child(3) {
+        width: 20%;
+    }
+
+    .spt-admin-cost-table th:last-child,
+    .spt-admin-cost-table td:last-child {
+        width: 20%;
+    }
+
+    .spt-admin-cost-table .spt-cost-cell,
+    .spt-admin-cost-table .spt-cost-cell input,
+    .spt-admin-cost-table .spt-cost-total {
+        white-space: nowrap;
+    }
+
+    .spt-admin-cost-table .spt-cost-cell input {
+        width: 100%;
+        min-width: 0;
     }
 
     .spt-detail-table .spt-detail-number {
@@ -313,6 +396,37 @@
         border-bottom-color: #dc3545 !important;
     }
 
+    .spt-pending-cost-badge {
+        display: inline-block;
+        margin-left: .5rem;
+        padding: .25rem .55rem;
+        background-color: #dc3545;
+        color: #fff;
+        font-size: .95rem;
+        font-weight: 700;
+        line-height: 1.25;
+        vertical-align: middle;
+        animation: spt-pending-cost-blink 1s ease-in-out infinite;
+    }
+
+    .spt-pending-cost-badge[hidden] {
+        display: none !important;
+    }
+
+    @keyframes spt-pending-cost-blink {
+        0%, 100% { opacity: 1; }
+        50% { opacity: .35; }
+    }
+
+    @media (max-width: 767.98px) {
+        .spt-pending-cost-badge {
+            display: block;
+            width: fit-content;
+            margin-left: 0;
+            margin-top: .35rem;
+        }
+    }
+
 </style>
 
 <!-- Page header -->
@@ -330,7 +444,12 @@
 <div class="content">
     <div class="card">
         <div class="card-header header-elements-inline">
-            <h5 class="card-title mb-0">Data Surat Persetujuan Tindakan/Pemeriksaan (SPT)</h5>
+            <h5 class="card-title mb-0">
+                Data Surat Persetujuan Tindakan/Pemeriksaan (SPT)
+                <?php if (in_array($isRole, [1, 2, 5], true)) { ?>
+                    <span id="sptPendingCostBadge" class="spt-pending-cost-badge" hidden></span>
+                <?php } ?>
+            </h5>
             <div class="ml-auto d-flex align-items-center">
                 <?php if ($isRole === 1 || $isRole === 2) { ?>
                     <button type="button" class="btn btn-success mr-2" data-toggle="modal" data-target="#modalDownloadExcel">
@@ -466,7 +585,20 @@
                                 ?>
                                 <td><?= htmlspecialchars($tanggalLahir, ENT_QUOTES, 'UTF-8'); ?></td>
                                 <td><?= htmlspecialchars(trim((string) ($row['jaminan'] ?? '')) !== '' ? $row['jaminan'] : '-', ENT_QUOTES, 'UTF-8'); ?></td>
-                                <?php if ($showPatientRevisionNotice) { ?>
+                                <?php if (($row['status_spt'] ?? '') === 'Dibatalkan') { ?>
+                                <?php
+                                $dibatalkanAt = !empty($row['dibatalkan_at']) && strtotime($row['dibatalkan_at']) !== false
+                                    ? date('d-m-Y H:i', strtotime($row['dibatalkan_at']))
+                                    : '-';
+                                $alasanPembatalan = trim((string) ($row['alasan_pembatalan'] ?? ''));
+                                $namaPjPembatalan = trim((string) ($row['nama_pj_pembatalan'] ?? ''));
+                                ?>
+                                <td class="spt-document-cell spt-cancel-notice-document-cell text-center">
+                                    <button type="button" class="spt-cancel-info-button" data-alasan-pembatalan="<?= htmlspecialchars($alasanPembatalan !== '' ? $alasanPembatalan : '-', ENT_QUOTES, 'UTF-8'); ?>" data-nama-pj-pembatalan="<?= htmlspecialchars($namaPjPembatalan !== '' ? $namaPjPembatalan : '-', ENT_QUOTES, 'UTF-8'); ?>" data-dibatalkan-at="<?= htmlspecialchars($dibatalkanAt, ENT_QUOTES, 'UTF-8'); ?>" title="Lihat informasi pembatalan SPT" aria-label="Lihat informasi pembatalan SPT">
+                                        <span aria-hidden="true">!</span>
+                                    </button>
+                                </td>
+                                <?php } elseif ($showPatientRevisionNotice) { ?>
                                 <td class="spt-document-cell spt-patient-revision-document-cell">
                                     <span class="font-weight-bold spt-patient-revision-text">Silahkan segera lakukan perubahaan data pasien.</span>
                                 </td>
@@ -533,32 +665,35 @@
                                 $adminActionsReady = $statusSpt !== 'Menunggu'
                                     || ($statusBiaya === 'Selesai' && !empty($row['dokumen']));
                                 $canTransferPatient = $statusBiaya === 'Selesai' && !empty($row['dokumen']);
-                                if ($statusBiaya === 'Selesai') {
-                                    $statusPengajuan = 'Selesai';
-                                    $statusPengajuanClass = 'badge-success';
-                                } elseif ($statusSpt === 'Draft') {
-                                    $statusPengajuan = 'Draft';
-                                    $statusPengajuanClass = 'badge-primary';
+                                 if ($statusSpt === 'Dibatalkan') {
+                                     $statusPengajuan = 'Dibatalkan';
+                                     $statusPengajuanClass = 'badge-danger';
+                                 } elseif ($statusBiaya === 'Selesai') {
+                                     $statusPengajuan = 'Selesai';
+                                     $statusPengajuanClass = 'badge-success';
+                                 } elseif ($statusSpt === 'Draft') {
+                                     $statusPengajuan = 'Draft';
+                                     $statusPengajuanClass = 'badge-primary';
                                 } elseif ($statusSpt === 'Menunggu') {
                                     $statusPengajuan = 'Menunggu';
                                     $statusPengajuanClass = 'badge-warning';
                                 } else {
                                     $statusPengajuan = '-';
                                     $statusPengajuanClass = 'badge-secondary';
-                                }
-                                ?>
-                                <?php if (!$showEditHistory) { ?>
-                                <?php if ($showPatientRevisionNotice) { ?>
-                                <td class="spt-patient-revision-placeholder" aria-label="Status Pengajuan"></td>
-                                <td class="spt-patient-revision-placeholder" aria-label="Status Follow Up"></td>
-                                <td class="spt-patient-revision-placeholder spt-patient-revision-last-placeholder" aria-label="Status ACC"></td>
-                                <?php } elseif ($showCostNotice) { ?>
-                                <td class="spt-cost-notice-placeholder" aria-label="Status Pengajuan"></td>
-                                <td class="spt-cost-notice-placeholder" aria-label="Status Follow Up"></td>
-                                <td class="spt-cost-notice-placeholder spt-cost-notice-last-placeholder" aria-label="Status ACC"></td>
-                                <?php } else { ?>
-                                <td><span class="badge <?= $statusPengajuanClass; ?>"><?= htmlspecialchars($statusPengajuan, ENT_QUOTES, 'UTF-8'); ?></span></td>
-                                <td>
+                                 }
+                                 ?>
+                                 <?php if (!$showEditHistory) { ?>
+                                 <?php if ($statusSpt !== 'Dibatalkan' && $showPatientRevisionNotice) { ?>
+                                 <td class="spt-patient-revision-placeholder" aria-label="Status Pengajuan"></td>
+                                 <td class="spt-patient-revision-placeholder" aria-label="Status Follow Up"></td>
+                                 <td class="spt-patient-revision-placeholder spt-patient-revision-last-placeholder" aria-label="Status ACC"></td>
+                                 <?php } elseif ($statusSpt !== 'Dibatalkan' && $showCostNotice) { ?>
+                                 <td class="spt-cost-notice-placeholder" aria-label="Status Pengajuan"></td>
+                                 <td class="spt-cost-notice-placeholder" aria-label="Status Follow Up"></td>
+                                 <td class="spt-cost-notice-placeholder spt-cost-notice-last-placeholder" aria-label="Status ACC"></td>
+                                 <?php } else { ?>
+                                 <td><span class="badge <?= $statusPengajuanClass; ?>"><?= htmlspecialchars($statusPengajuan, ENT_QUOTES, 'UTF-8'); ?></span></td>
+                                 <td>
                                     <?php if ((int) $row['status_follow_up'] === 1) { ?>
                                         <?php $followUpAt = !empty($row['follow_up_at']) ? date('d-m-Y H:i', strtotime($row['follow_up_at'])) : ''; ?>
                                         <span class="badge badge-success spt-follow-up-status">Sudah Follow Up<?= $followUpAt !== '' ? ' - ' . htmlspecialchars($followUpAt, ENT_QUOTES, 'UTF-8') : ''; ?></span>
@@ -576,12 +711,18 @@
                                         <?php if (trim((string) ($row['nama_acc'] ?? '')) !== '') { ?>
                                             <span class="badge badge-primary d-block mt-1 spt-acc-name">Oleh: <?= htmlspecialchars($row['nama_acc'], ENT_QUOTES, 'UTF-8'); ?></span>
                                         <?php } ?>
-                                    <?php } else { ?>
-                                        <span class="badge badge-warning spt-acc-status">Belum ACC</span>
+                                     <?php } elseif ((int) $row['status_acc'] === 2) { ?>
+                                         <?php $accAt = !empty($row['acc_at']) ? date('d-m-Y H:i', strtotime($row['acc_at'])) : ''; ?>
+                                         <span class="badge badge-danger spt-acc-status">Tidak di ACC<?= $accAt !== '' ? ' - ' . htmlspecialchars($accAt, ENT_QUOTES, 'UTF-8') : ''; ?></span>
+                                         <?php if (trim((string) ($row['nama_acc'] ?? '')) !== '') { ?>
+                                             <span class="badge badge-danger d-block mt-1 spt-acc-name">Oleh: <?= htmlspecialchars($row['nama_acc'], ENT_QUOTES, 'UTF-8'); ?></span>
+                                         <?php } ?>
+                                     <?php } else { ?>
+                                         <span class="badge badge-warning spt-acc-status">Belum ACC</span>
+                                   <?php } ?>
+                                 </td>
                                  <?php } ?>
-                                </td>
-                                <?php } ?>
-                                <?php } ?>
+                                 <?php } ?>
                                 <?php if (!$showEditHistory) { ?>
                                 <td><?= htmlspecialchars($row['created_at'] ?? '-', ENT_QUOTES, 'UTF-8'); ?></td>
                                 <?php
@@ -648,16 +789,21 @@
                                                 </button>
                                             <?php } ?>
                                             <div class="btn-group">
-                                                <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                                                <button type="button" class="btn btn-sm btn-outline-secondary dropdown-toggle<?= $statusSpt === 'Dibatalkan' ? ' disabled' : ''; ?>" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false"<?= $statusSpt === 'Dibatalkan' ? ' disabled aria-disabled="true" tabindex="-1" title="Aksi tidak tersedia karena SPT dibatalkan."' : ''; ?>>
                                                     <i class="icon-menu7 mr-1"></i> Aksi
                                                 </button>
                                                 <div class="dropdown-menu dropdown-menu-right">
                                                     <button type="button" class="dropdown-item spt-confirm-action<?= (int) $row['status_follow_up'] === 1 || !$adminActionsReady ? ' disabled' : ''; ?>" data-id-spt="<?= (int) $row['id_spt']; ?>" data-action="follow-up"<?= (int) $row['status_follow_up'] === 1 || !$adminActionsReady ? ' disabled aria-disabled="true"' : ''; ?>>
                                                         <i class="icon-checkmark3 text-success mr-2"></i> Sudah di Follow Up
                                                     </button>
-                                                    <button type="button" class="dropdown-item spt-confirm-action<?= (int) $row['status_acc'] === 1 || !$adminActionsReady ? ' disabled' : ''; ?>" data-id-spt="<?= (int) $row['id_spt']; ?>" data-action="acc"<?= (int) $row['status_acc'] === 1 || !$adminActionsReady ? ' disabled aria-disabled="true"' : ''; ?>>
+                                                    <button type="button" class="dropdown-item spt-confirm-action<?= in_array((int) $row['status_acc'], [1, 2], true) || !$adminActionsReady ? ' disabled' : ''; ?>" data-id-spt="<?= (int) $row['id_spt']; ?>" data-action="acc"<?= in_array((int) $row['status_acc'], [1, 2], true) || !$adminActionsReady ? ' disabled aria-disabled="true"' : ''; ?>>
                                                         <i class="icon-checkmark-circle text-primary mr-2"></i> Sudah di ACC
                                                     </button>
+                                                    <?php if ($isRole === 2) { ?>
+                                                    <button type="button" class="dropdown-item spt-no-acc spt-confirm-action<?= (int) $row['status_acc'] === 2 || !$adminActionsReady ? ' disabled' : ''; ?>" data-id-spt="<?= (int) $row['id_spt']; ?>" data-action="not-acc"<?= (int) $row['status_acc'] === 2 || !$adminActionsReady ? ' disabled aria-disabled="true"' : ''; ?>>
+                                                        <i class="icon-cross text-danger mr-2"></i> Tidak ACC
+                                                    </button>
+                                                    <?php } ?>
                                                     <button type="button" class="dropdown-item spt-grant-patient-access" data-id-spt="<?= (int) $row['id_spt']; ?>">
                                                         <i class="icon-user-check text-primary mr-2"></i> Berikan Akses Revisi Data
                                                     </button>
@@ -665,6 +811,11 @@
                                                     <button type="button" class="dropdown-item spt-open-patient-transfer<?= $canTransferPatient ? '' : ' disabled'; ?>" data-id-spt="<?= (int) $row['id_spt']; ?>" data-patient="<?= htmlspecialchars($row['nama_pasien'] ?? '-', ENT_QUOTES, 'UTF-8'); ?>" data-created-by="<?= htmlspecialchars($row['dibuat_oleh'] ?? '', ENT_QUOTES, 'UTF-8'); ?>"<?= $canTransferPatient ? '' : ' disabled aria-disabled="true" title="Perkiraan biaya dan dokumen SPT harus tersedia terlebih dahulu."'; ?>>
                                                         <i class="icon-transmission text-warning mr-2"></i> Perpindahan Pasien
                                                     </button>
+                                                    <?php if (($row['status_spt'] ?? '') !== 'Dibatalkan') { ?>
+                                                    <button type="button" class="dropdown-item spt-open-cancel" data-id-spt="<?= (int) $row['id_spt']; ?>">
+                                                        <i class="icon-blocked text-danger mr-2"></i> Batalkan SPT
+                                                    </button>
+                                                    <?php } ?>
                                                     <?php } ?>
                                                 </div>
                                             </div>
@@ -1083,7 +1234,50 @@
         </div>
     </div>
 </div>
+<div class="modal fade" id="modalBatalkanSpt" tabindex="-1" role="dialog" aria-labelledby="modalBatalkanSptLabel" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header bg-danger text-white">
+                <h5 class="modal-title" id="modalBatalkanSptLabel">Batalkan SPT</h5>
+                <button type="button" class="close text-white" data-dismiss="modal" aria-label="Tutup"><span aria-hidden="true">&times;</span></button>
+            </div>
+            <form id="formBatalkanSpt">
+                <input type="hidden" id="batalkanSptId" name="id_spt" value="">
+                <div class="modal-body">
+                    <div class="form-group mb-0">
+                        <label for="namaPjPembatalan">Nama PJ Pembatalan</label>
+                        <input type="text" class="form-control mb-3" id="namaPjPembatalan" name="nama_pj_pembatalan" required>
+                        <label for="alasanPembatalan">Alasan Pembatalan</label>
+                        <input type="text" class="form-control" id="alasanPembatalan" name="alasan_pembatalan" required>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light" data-dismiss="modal">Batal</button>
+                    <button type="submit" class="btn btn-danger" id="btnSimpanPembatalan">Simpan Pembatalan</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
 <?php } ?>
+
+<div class="modal fade" id="modalInfoSptDibatalkan" tabindex="-1" role="dialog" aria-labelledby="modalInfoSptDibatalkanLabel" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header bg-danger text-white">
+                <h5 class="modal-title" id="modalInfoSptDibatalkanLabel">Informasi SPT Dibatalkan</h5>
+                <button type="button" class="close text-white" data-dismiss="modal" aria-label="Tutup"><span aria-hidden="true">&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <p class="mb-3">SPT DiBatalkan dikarenakan: <span id="infoSptDibatalkanAlasan"></span>.</p>
+                <p class="mb-0">Oleh: <span id="infoSptDibatalkanPj"></span> - <span id="infoSptDibatalkanAt"></span></p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-light" data-dismiss="modal">Tutup</button>
+            </div>
+        </div>
+    </div>
+</div>
 
 <?php
 $catatanJs = [];
@@ -1130,12 +1324,14 @@ foreach (($spt ?? []) as $sptRow) {
                         '<option value="all">Semua ACC</option>' +
                         '<option value="done">Sudah Di ACC</option>' +
                         '<option value="pending">Belum ACC</option>' +
+                        '<option value="not-acc">Tidak di ACC</option>' +
                     '</select>' +
                     '<select id="sptFilterStatusPengajuan" class="form-control form-control-sm spt-table-filter" aria-label="Filter Status Pengajuan">' +
                         '<option value="all">Semua Pengajuan</option>' +
-                        '<option value="draft">Draft</option>' +
-                        '<option value="pending">Menunggu</option>' +
-                        '<option value="done">Selesai</option>' +
+                         '<option value="draft">Draft</option>' +
+                         '<option value="pending">Menunggu</option>' +
+                         '<option value="done">Selesai</option>' +
+                         '<option value="cancelled">Dibatalkan</option>' +
                     '</select>'
                 );
 
@@ -1152,7 +1348,9 @@ foreach (($spt ?? []) as $sptRow) {
                     var value = $(this).val();
                     var search = value === 'done'
                         ? '^Sudah ACC'
-                        : (value === 'pending' ? '^Belum ACC' : '');
+                        : (value === 'pending'
+                            ? '^Belum ACC'
+                            : (value === 'not-acc' ? '^Tidak di ACC' : ''));
 
                     api.column(7).search(search, search !== '', false).draw();
                 });
@@ -1161,7 +1359,11 @@ foreach (($spt ?? []) as $sptRow) {
                     var value = $(this).val();
                     var search = value === 'draft'
                         ? '^Draft$'
-                        : (value === 'pending' ? '^Menunggu$' : (value === 'done' ? '^Selesai$' : ''));
+                        : (value === 'pending'
+                            ? '^Menunggu$'
+                            : (value === 'done'
+                                ? '^Selesai$'
+                                : (value === 'cancelled' ? '^Dibatalkan$' : '')));
 
                     api.column(5).search(search, search !== '', false).draw();
                 });
@@ -1369,6 +1571,41 @@ foreach (($spt ?? []) as $sptRow) {
         window.setInterval(pollPendingSptAlert, 60000);
         <?php } ?>
 
+        <?php if (in_array($isRole, [1, 2, 5], true)) { ?>
+        function updatePendingCostBadge(totalSpt) {
+            var badge = document.getElementById('sptPendingCostBadge');
+            if (!badge) {
+                return;
+            }
+
+            totalSpt = Number(totalSpt || 0);
+            if (!isFinite(totalSpt) || totalSpt < 1) {
+                badge.hidden = true;
+                badge.textContent = '';
+                return;
+            }
+
+            badge.textContent = 'Ada ' + Math.floor(totalSpt) + ' SPT yang belum ada Biaya lebih dari 2jam. Proses Segera.';
+            badge.hidden = false;
+        }
+
+        function pollPendingCostBadge() {
+            $.ajax({
+                url: '<?= base_url('spt/pending_cost_status'); ?>',
+                type: 'GET',
+                dataType: 'json',
+                cache: false
+            }).done(function(response) {
+                updatePendingCostBadge(response.success ? response.total_spt : 0);
+            }).fail(function() {
+                updatePendingCostBadge(0);
+            });
+        }
+
+        pollPendingCostBadge();
+        window.setInterval(pollPendingCostBadge, 60000);
+        <?php } ?>
+
         $('#table-spt').on('click', '.spt-confirm-action', function() {
             if ($(this).prop('disabled')) {
                 return;
@@ -1376,7 +1613,9 @@ foreach (($spt ?? []) as $sptRow) {
 
             var action = $(this).data('action');
             var idSpt = $(this).data('id-spt');
-            var actionLabel = action === 'follow-up' ? 'Follow Up' : 'ACC';
+            var actionLabel = action === 'follow-up'
+                ? 'Follow Up'
+                : (action === 'not-acc' ? 'Tidak ACC' : 'ACC');
 
             Swal.fire({
                 icon: 'info',
@@ -1856,8 +2095,12 @@ foreach (($spt ?? []) as $sptRow) {
             var totalBiaya = parseFloat(data.perkiraan_biaya_total);
             var biayaSelesai = statusBiaya === 'Selesai' && !isNaN(totalBiaya) && totalBiaya > 0;
             var statusTampilan = statusSpt;
-            var statusTampilanClass = statusSpt === 'Draft' ? 'badge-primary' : 'badge-warning';
-            if (statusSpt !== 'Draft') {
+            var statusTampilanClass = statusSpt === 'Dibatalkan'
+                ? 'badge-danger'
+                : (statusSpt === 'Draft' ? 'badge-primary' : 'badge-warning');
+            if (statusSpt === 'Dibatalkan') {
+                statusTampilan = 'Dibatalkan';
+            } else if (statusSpt !== 'Draft') {
                 if (!biayaSelesai) {
                     statusTampilan = 'Menunggu: Perkiraan Biaya';
                 } else if (Number(data.status_follow_up) !== 1) {
@@ -1882,7 +2125,7 @@ foreach (($spt ?? []) as $sptRow) {
                 detailRows += '<td class="text-center">' + (index + 1) + '</td>';
                 detailRows += '<td>' + escapeHtml(detail.pemeriksaan_tindakan || '-') + '</td>';
                 detailRows += '<td>' + escapeHtml(detail.indikasi || '-') + '</td>';
-                detailRows += '<td class="text-right text-nowrap">' + biayaInput + '</td>';
+                detailRows += '<td class="text-right spt-cost-cell">' + biayaInput + '</td>';
                 detailRows += '</tr>';
             });
 
@@ -1895,7 +2138,9 @@ foreach (($spt ?? []) as $sptRow) {
                 : 'Belum Follow Up';
             var acc = Number(data.status_acc) === 1
                 ? 'Sudah ACC' + (data.acc_at ? ' - ' + formatSptDate(data.acc_at) : '') + (data.nama_acc ? ' (Oleh: ' + escapeHtml(data.nama_acc) + ')' : '')
-                : 'Belum ACC';
+                : (Number(data.status_acc) === 2
+                    ? 'Tidak di ACC' + (data.acc_at ? ' - ' + formatSptDate(data.acc_at) : '') + (data.nama_acc ? ' (Oleh: ' + escapeHtml(data.nama_acc) + ')' : '')
+                    : 'Belum ACC');
             var namaPembuat = String(data.nama_pembuat || '').trim();
             var userLogin = String(data.dibuat_oleh || '').trim();
             var dibuatOleh = namaPembuat && userLogin
@@ -1922,17 +2167,21 @@ foreach (($spt ?? []) as $sptRow) {
                     return String(username || '').trim() !== '';
                 })
                 : [];
-            html += '<div class="mb-3"><span class="badge ' + statusTampilanClass + ' mr-1">' + escapeHtml(statusTampilan) + '</span><span class="badge ' + statusBiayaClass + ' mr-1" data-status-biaya="' + escapeHtml(statusBiaya) + '">Biaya: ' + escapeHtml(statusBiaya) + '</span><span class="badge badge-light mr-1">Dibuat: ' + formatSptDate(data.created_at) + '</span>';
-            if (viewAccessUsernames.length > 0) {
-                html += '<span class="badge badge-primary">Dibagikan Ke: ' + escapeHtml(viewAccessUsernames.join(', ')) + '</span>';
+            if (statusSpt === 'Dibatalkan') {
+                html += '<div class="mb-3"><span class="badge badge-danger">Dibatalkan</span></div>';
+            } else {
+                html += '<div class="mb-3"><span class="badge ' + statusTampilanClass + ' mr-1">' + escapeHtml(statusTampilan) + '</span><span class="badge ' + statusBiayaClass + ' mr-1" data-status-biaya="' + escapeHtml(statusBiaya) + '">Biaya: ' + escapeHtml(statusBiaya) + '</span><span class="badge badge-light mr-1">Dibuat: ' + formatSptDate(data.created_at) + '</span>';
+                if (viewAccessUsernames.length > 0) {
+                    html += '<span class="badge badge-primary">Dibagikan Ke: ' + escapeHtml(viewAccessUsernames.join(', ')) + '</span>';
+                }
+                html += '</div>';
             }
-            html += '</div>';
             if (data.pdf_ready && data.pdf_url) {
                 html += '<div class="mb-3"><a href="#" class="btn btn-sm btn-outline-danger mr-1 spt-generated-pdf-preview" data-document-url="' + escapeHtml(data.pdf_url) + '" data-document-name="SPT - ' + escapeHtml(data.nama_pasien || 'Dokumen') + '"><i class="icon-file-pdf mr-1"></i>Lihat PDF</a><a href="' + escapeHtml(data.pdf_download_url || data.pdf_url) + '" class="btn btn-sm btn-danger" target="_blank" rel="noopener"><i class="icon-download mr-1"></i>Download PDF</a></div>';
             }
             html += '<div class="mb-3"><div>' + escapeHtml(followUp) + '</div><div>' + escapeHtml(acc) + '</div></div></div>';
             html += '<div class="col-12"><h6 class="font-weight-semibold border-bottom pb-2">Pemeriksaan / Tindakan</h6>';
-            html += '<div class="table-responsive"><table class="table table-sm table-bordered"><thead class="bg-light"><tr><th>No.</th><th>Pemeriksaan / Tindakan</th><th>Indikasi</th><th class="text-right">Perkiraan Biaya</th></tr></thead><tbody>' + detailRows + '</tbody><tfoot><tr><th colspan="3" class="text-right">Total</th><th id="sptAdminCostTotal" class="text-right text-nowrap">' + formatSptCurrency(data.perkiraan_biaya_total) + '</th></tr></tfoot></table></div></div>';
+            html += '<div class="table-responsive"><table class="table table-sm table-bordered spt-admin-cost-table"><thead class="bg-light"><tr><th>No.</th><th>Pemeriksaan / Tindakan</th><th>Indikasi</th><th class="text-right spt-cost-total">Perkiraan Biaya</th></tr></thead><tbody>' + detailRows + '</tbody><tfoot><tr><th colspan="3" class="text-right">Total</th><th id="sptAdminCostTotal" class="text-right spt-cost-total">' + formatSptCurrency(data.perkiraan_biaya_total) + '</th></tr></tfoot></table></div></div>';
             html += '</div>';
             var namaPengisiBiaya = String(data.nama_pengisi_biaya || '').trim();
             var namaRevisiBiaya = String(data.nama_revisi_biaya || '').trim();
@@ -2147,7 +2396,9 @@ foreach (($spt ?? []) as $sptRow) {
                         }
                         $('#modalDetailSpt').modal('hide');
                         Swal.fire({ icon: 'success', title: 'Berhasil', text: response.message, showConfirmButton: false, timer: 1500, timerProgressBar: true, customClass: { icon: 'spt-swal-icon' } }).then(function() {
-                            window.location.reload();
+                            if (typeof pollPendingCostBadge === 'function') {
+                                pollPendingCostBadge();
+                            }
                         });
                     }).fail(function(xhr) {
                         var response = xhr.responseJSON || {};
@@ -2694,6 +2945,60 @@ foreach (($spt ?? []) as $sptRow) {
             $('#modalPerpindahanPasien').modal('show');
             loadPerpindahanPasienUsers();
             loadPerpindahanPasienViewAccess();
+        });
+
+        $('#table-spt').on('click', '.spt-open-cancel', function() {
+            var idSpt = $(this).data('id-spt') || '';
+            $('#formBatalkanSpt')[0].reset();
+            $('#batalkanSptId').val(idSpt);
+            $('#modalBatalkanSpt').modal('show');
+        });
+
+        $('#table-spt').on('click', '.spt-cancel-info-button', function() {
+            var button = $(this);
+            $('#infoSptDibatalkanAlasan').text(button.attr('data-alasan-pembatalan') || '-');
+            $('#infoSptDibatalkanPj').text(button.attr('data-nama-pj-pembatalan') || '-');
+            $('#infoSptDibatalkanAt').text(button.attr('data-dibatalkan-at') || '-');
+            $('#modalInfoSptDibatalkan').modal('show');
+        });
+
+        $('#formBatalkanSpt').on('submit', function(e) {
+            e.preventDefault();
+
+            var form = this;
+            var saveButton = $('#btnSimpanPembatalan');
+            if (!form.checkValidity()) {
+                form.reportValidity();
+                return;
+            }
+
+            saveButton.prop('disabled', true);
+            $.ajax({
+                url: '<?= base_url('spt/cancel_spt'); ?>',
+                type: 'POST',
+                dataType: 'json',
+                data: $(form).serialize()
+            }).done(function(response) {
+                if (!response.success) {
+                    Swal.fire({ icon: 'error', title: 'Gagal', text: response.message || 'SPT gagal dibatalkan.', confirmButtonText: 'Tutup', customClass: { icon: 'spt-swal-icon' } });
+                    return;
+                }
+
+                $('#modalBatalkanSpt').modal('hide');
+                Swal.fire({ icon: 'success', title: 'Berhasil', text: response.message, showConfirmButton: false, timer: 1500, customClass: { icon: 'spt-swal-icon' } }).then(function() {
+                    window.location.reload();
+                });
+            }).fail(function(xhr) {
+                var response = xhr.responseJSON || {};
+                Swal.fire({ icon: 'error', title: 'Gagal', text: response.message || 'SPT gagal dibatalkan.', confirmButtonText: 'Tutup', customClass: { icon: 'spt-swal-icon' } });
+            }).always(function() {
+                saveButton.prop('disabled', false);
+            });
+        });
+
+        $('#modalBatalkanSpt').on('hidden.bs.modal', function() {
+            $('#formBatalkanSpt')[0].reset();
+            $('#batalkanSptId').val('');
         });
 
         var perpindahanPasienUsers = [];

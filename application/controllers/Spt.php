@@ -480,7 +480,9 @@ class Spt extends CI_Controller
                 trim((string) ($row['jaminan'] ?? '')) !== '' ? $row['jaminan'] : '-',
                 (int) ($row['status_follow_up'] ?? 0) === 1 ? 'Sudah Follow Up' : 'Belum Follow Up',
                 $followUpAt,
-                (int) ($row['status_acc'] ?? 0) === 1 ? 'Sudah ACC' : 'Belum ACC',
+                (int) ($row['status_acc'] ?? 0) === 1
+                    ? 'Sudah ACC'
+                    : ((int) ($row['status_acc'] ?? 0) === 2 ? 'Tidak di ACC' : 'Belum ACC'),
                 $accAt,
                 $tanggalDibuat,
                 $dibuatOleh,
@@ -1554,7 +1556,7 @@ class Spt extends CI_Controller
         $idSpt = (int) $this->input->post('id_spt');
         $action = $this->input->post('action', true);
         $nama = trim((string) $this->input->post('nama', true));
-        $allowedActions = ['follow-up', 'acc'];
+        $allowedActions = ['follow-up', 'acc', 'not-acc'];
 
         if ($idSpt < 1 || !in_array($action, $allowedActions, true)) {
             return $this->output
@@ -1562,6 +1564,15 @@ class Spt extends CI_Controller
                 ->set_output(json_encode([
                     'success' => false,
                     'message' => 'Data aksi SPT tidak valid.'
+                ]));
+        }
+
+        if ($action === 'not-acc' && (int) $this->session->userdata('is_role') !== 2) {
+            return $this->output
+                ->set_status_header(403)
+                ->set_output(json_encode([
+                    'success' => false,
+                    'message' => 'Hanya Admin role 2 yang dapat memberikan status Tidak ACC.'
                 ]));
         }
 
@@ -1601,11 +1612,11 @@ class Spt extends CI_Controller
 
         $this->notifySptChange(
             $idSpt,
-            $action === 'follow-up' ? 'spt_follow_up' : 'spt_acc',
-            $action === 'follow-up' ? 'SPT di-follow up' : 'SPT di-ACC',
+            $action === 'follow-up' ? 'spt_follow_up' : ($action === 'not-acc' ? 'spt_not_acc' : 'spt_acc'),
+            $action === 'follow-up' ? 'SPT di-follow up' : ($action === 'not-acc' ? 'SPT tidak di-ACC' : 'SPT di-ACC'),
             $action === 'follow-up'
                 ? 'Status follow-up SPT diperbarui pada pasien.'
-                : 'Status ACC SPT diperbarui pada pasien.',
+                : ($action === 'not-acc' ? 'Status Tidak ACC SPT diperbarui pada pasien.' : 'Status ACC SPT diperbarui pada pasien.'),
             'spt:' . $idSpt . ':' . $action
         );
 
@@ -1613,7 +1624,73 @@ class Spt extends CI_Controller
             'success' => true,
             'message' => $action === 'follow-up'
                 ? 'Data berhasil di-follow up.'
-                : 'Data berhasil di-ACC.'
+                : ($action === 'not-acc' ? 'Data berhasil diberi status Tidak ACC.' : 'Data berhasil di-ACC.')
+        ]));
+    }
+
+    public function cancel_spt()
+    {
+        $this->output->set_content_type('application/json');
+
+        if ($this->input->method() !== 'post') {
+            return $this->output
+                ->set_status_header(405)
+                ->set_output(json_encode(['success' => false, 'message' => 'Metode request tidak diizinkan.']));
+        }
+
+        if ((int) $this->session->userdata('is_role') !== 2) {
+            return $this->output
+                ->set_status_header(403)
+                ->set_output(json_encode(['success' => false, 'message' => 'Hanya Admin yang dapat membatalkan SPT.']));
+        }
+
+        $idSpt = (int) $this->input->post('id_spt');
+        $namaPjPembatalan = trim((string) $this->input->post('nama_pj_pembatalan', true));
+        $alasanPembatalan = trim((string) $this->input->post('alasan_pembatalan', true));
+
+        if ($idSpt < 1 || $namaPjPembatalan === '' || $alasanPembatalan === '') {
+            return $this->output
+                ->set_status_header(422)
+                ->set_output(json_encode(['success' => false, 'message' => 'Nama PJ dan alasan pembatalan wajib diisi.']));
+        }
+
+        $spt = $this->M_spt->getActiveSptById($idSpt);
+        if (!$spt) {
+            return $this->output
+                ->set_status_header(404)
+                ->set_output(json_encode(['success' => false, 'message' => 'Data SPT tidak ditemukan.']));
+        }
+
+        if (($spt['status_spt'] ?? '') === 'Dibatalkan') {
+            return $this->output
+                ->set_status_header(409)
+                ->set_output(json_encode(['success' => false, 'message' => 'SPT sudah dibatalkan sebelumnya.']));
+        }
+
+        $updated = $this->M_spt->cancelSpt(
+            $idSpt,
+            $namaPjPembatalan,
+            $alasanPembatalan,
+            (int) $this->session->userdata('id_user')
+        );
+
+        if (!$updated) {
+            return $this->output
+                ->set_status_header(409)
+                ->set_output(json_encode(['success' => false, 'message' => 'SPT gagal dibatalkan atau sudah dibatalkan sebelumnya.']));
+        }
+
+        $this->notifySptChange(
+            $idSpt,
+            'spt_dibatalkan',
+            'SPT dibatalkan',
+            'SPT dibatalkan oleh Admin.',
+            'spt:' . $idSpt . ':dibatalkan'
+        );
+
+        return $this->output->set_output(json_encode([
+            'success' => true,
+            'message' => 'SPT berhasil dibatalkan.'
         ]));
     }
 
@@ -2145,6 +2222,25 @@ class Spt extends CI_Controller
         return $this->output->set_output(json_encode([
             'success'   => true,
             'total_spt' => $this->M_spt->countPendingFollowUpAndAcc()
+        ]));
+    }
+
+    public function pending_cost_status()
+    {
+        $this->output->set_content_type('application/json');
+
+        if (!in_array((int) $this->session->userdata('is_role'), [1, 2, 5], true)) {
+            return $this->output
+                ->set_status_header(403)
+                ->set_output(json_encode([
+                    'success' => false,
+                    'message' => 'Anda tidak memiliki akses untuk melihat status biaya pending.'
+                ]));
+        }
+
+        return $this->output->set_output(json_encode([
+            'success'   => true,
+            'total_spt' => $this->M_spt->countPendingCostSpt()
         ]));
     }
 }

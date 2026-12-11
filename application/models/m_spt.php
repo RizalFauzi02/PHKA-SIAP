@@ -1917,6 +1917,14 @@ class M_spt extends CI_Model
                 'nama_acc'   => $nama,
                 'updated_at' => $now
             ];
+        } elseif ($action === 'not-acc') {
+            $data = [
+                'status_acc' => 2,
+                'acc_at'     => $now,
+                'acc_by'     => (int) $userId,
+                'nama_acc'   => $nama,
+                'updated_at' => $now
+            ];
         } else {
             return false;
         }
@@ -1936,6 +1944,24 @@ class M_spt extends CI_Model
             ->where('id_spt', (int) $idSpt)
             ->where('NA', 'N')
             ->update('inp_spt', $data);
+    }
+
+    public function cancelSpt($idSpt, $namaPjPembatalan, $alasanPembatalan, $userId)
+    {
+        $now = $this->sptNow();
+
+        return $this->db
+            ->where('id_spt', (int) $idSpt)
+            ->where('NA', 'N')
+            ->where('status_spt !=', 'Dibatalkan')
+            ->update('inp_spt', [
+                'status_spt' => 'Dibatalkan',
+                'nama_pj_pembatalan' => $namaPjPembatalan,
+                'alasan_pembatalan' => $alasanPembatalan,
+                'dibatalkan_at' => $now,
+                'dibatalkan_by' => (int) $userId,
+                'updated_at' => $now
+            ]) && $this->db->affected_rows() > 0;
     }
 
     private function cloneRevisionDocuments($oldSptId, $newSptId)
@@ -2302,6 +2328,25 @@ class M_spt extends CI_Model
             ->group_start()
                 ->where('inp_spt.status_acc !=', 1)
                 ->or_where('inp_spt.status_acc IS NULL', null, false)
+            ->group_end();
+
+        return (int) $this->db->count_all_results();
+    }
+
+    public function countPendingCostSpt()
+    {
+        $cutoff = date('Y-m-d H:i:s', strtotime('-2 hours'));
+
+        $this->db
+            ->from('inp_spt')
+            ->where('inp_spt.NA', 'N')
+            ->where('inp_spt.status_spt', 'Menunggu')
+            ->where('inp_spt.created_at <', $cutoff)
+            ->group_start()
+                ->where('inp_spt.status_biaya !=', 'Selesai')
+                ->or_where('inp_spt.status_biaya IS NULL', null, false)
+                ->or_where('inp_spt.perkiraan_biaya_total IS NULL', null, false)
+                ->or_where('inp_spt.perkiraan_biaya_total <=', 0)
             ->group_end();
 
         return (int) $this->db->count_all_results();
