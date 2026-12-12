@@ -913,6 +913,32 @@ class M_spt extends CI_Model
             ->row_array();
     }
 
+    public function isSptPdfCodeUsed($code, $excludeSptId = 0)
+    {
+        $code = strtoupper(trim((string) $code));
+        if (!preg_match('/^[A-Z]{5}$/', $code)) {
+            return true;
+        }
+
+        $documents = $this->db
+            ->select('id_spt, file_name')
+            ->like('file_path', 'assets/app-assets/uploads/spt_pdf/', 'after')
+            ->get('spt_dokumen')
+            ->result_array();
+        $pattern = '/\s-\sSPT-' . preg_quote($code, '/') . '\.pdf$/i';
+
+        foreach ($documents as $document) {
+            if ((int) ($document['id_spt'] ?? 0) === (int) $excludeSptId) {
+                continue;
+            }
+            if (preg_match($pattern, trim((string) ($document['file_name'] ?? '')))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public function hasActiveDocument($idSpt)
     {
         $spt = $this->db

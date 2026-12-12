@@ -1,0 +1,253 @@
+PERENCANAAN ALUR BARU SPT
+=========================
+
+Dokumen ini menjadi acuan pengembangan alur SPT terstruktur pada aplikasi SIAP.
+
+
+1. TUJUAN
+---------
+
+SPT dibuat langsung dari website oleh user perawat tanpa upload dokumen pada saat
+penambahan data. Data SPT diisi melalui form, diproses oleh Admin, lalu dokumen
+PDF dibuat otomatis setelah Admin selesai mengisi seluruh perkiraan biaya.
+
+
+2. HAK AKSES USER
+-----------------
+
+Role 3 - Perawat:
+- Membuat SPT baru.
+- Menyimpan SPT sebagai Draft.
+- Mengajukan SPT ke Admin.
+- Melihat detail SPT miliknya melalui icon mata.
+- Merevisi data tertentu jika Admin memberikan akses edit.
+- Tidak dapat mengisi atau mengubah perkiraan biaya.
+- Tidak dapat melakukan Follow Up atau ACC.
+
+Role 2 - Admin:
+- Melihat SPT yang diajukan perawat.
+- Mengisi perkiraan biaya setiap Pemeriksaan/Tindakan.
+- Melihat total perkiraan biaya.
+- Memproses pembuatan PDF setelah semua biaya lengkap.
+- Melakukan Follow Up.
+- Melakukan ACC.
+- Memberikan akses revisi kepada perawat.
+- Memproses ulang biaya jika revisi memerlukan perubahan biaya.
+
+Role 1 - Superadmin:
+- Memiliki akses administratif sesuai kewenangan aplikasi.
+- Dapat melihat data SPT dan detailnya.
+
+
+3. FORM TAMBAH SPT OLEH PERAWAT
+-------------------------------
+
+Data pasien:
+- Nama Pasien: wajib diisi, dipilih dari data pasien, tidak diedit sebagai teks.
+- No. Rekam Medis: wajib diisi, hanya angka, maksimal 8 digit.
+
+Data karyawan:
+- Nama Karyawan: free text, tidak wajib.
+- No. Pegawai: free text, tidak wajib.
+- Status: pilihan Karyawan, Istri, Suami, atau Anak; tidak wajib.
+
+Informasi medis:
+- Jaminan: wajib diisi.
+- Diagnosa: wajib diisi.
+- DPJP: wajib diisi.
+
+Detail tindakan:
+- Pemeriksaan/Tindakan: wajib diisi dan dapat memiliki banyak baris.
+- Indikasi: wajib diisi dan dapat memiliki banyak baris.
+- Setiap baris Pemeriksaan/Tindakan memiliki satu Indikasi.
+- Perkiraan Biaya tidak diisi oleh perawat.
+
+Tombol form:
+- Simpan Draft.
+- Ajukan ke Admin.
+
+Data disimpan menggunakan transaksi database. Jika penyimpanan detail gagal,
+data utama SPT juga dibatalkan agar tidak ada SPT tanpa detail.
+
+
+4. STATUS SPT
+-------------
+
+Draft:
+- SPT sudah disimpan oleh perawat.
+- SPT belum diajukan untuk diproses Admin.
+
+Menunggu:
+- SPT sudah diajukan perawat kepada Admin.
+- Admin dapat memproses pengisian biaya.
+
+Status biaya:
+- Belum Diisi: masih ada biaya detail yang belum diproses Admin.
+- Selesai: seluruh detail sudah memiliki perkiraan biaya yang valid.
+
+Status Follow Up dan ACC tetap disimpan terpisah dari status utama SPT.
+
+
+5. PROSES ADMIN MENGISI BIAYA
+-----------------------------
+
+1. Admin membuka SPT berstatus Menunggu.
+2. Admin mengisi Perkiraan Biaya pada setiap baris detail.
+3. Biaya harus berupa angka dan bernilai lebih besar dari nol.
+4. Sistem menghitung Perkiraan Biaya Total dari seluruh baris.
+5. Sistem hanya mengubah status biaya menjadi Selesai jika seluruh biaya valid.
+6. Setelah biaya selesai, sistem membuat PDF SPT secara otomatis.
+7. PDF disimpan pada mekanisme dokumen SPT yang tersedia.
+8. Waktu pembuatan PDF disimpan pada `pdf_generated_at`.
+
+Perawat tidak dapat mengisi atau mengubah nilai biaya.
+
+
+6. PROSES FOLLOW UP DAN ACC
+---------------------------
+
+Setelah biaya selesai dan PDF dibuat:
+
+- Admin dapat memilih action "Sudah di Follow Up".
+- Sistem menampilkan form nama petugas.
+- Nama wajib diisi.
+- Setelah disimpan, status Follow Up menjadi selesai.
+- Nama disimpan pada `inp_spt.nama_follow_up`.
+- Waktu disimpan pada `follow_up_at`.
+
+- Admin dapat memilih action "Sudah di ACC".
+- Sistem menampilkan form nama petugas.
+- Nama wajib diisi.
+- Setelah disimpan, status ACC menjadi selesai.
+- Nama disimpan pada `inp_spt.nama_acc`.
+- Waktu disimpan pada `acc_at`.
+
+Tampilan status:
+- Atas: Sudah Follow Up - [tanggal].
+- Bawah: Oleh: [nama] dengan badge biru dan teks putih.
+- Atas: Sudah ACC - [tanggal].
+- Bawah: Oleh: [nama] dengan badge biru dan teks putih.
+
+
+7. REVISI BIAYA OLEH ADMIN
+--------------------------
+
+Jika Admin mengubah atau memproses ulang perkiraan biaya:
+
+- Data biaya baru menjadi versi aktif.
+- PDF baru dibuat setelah biaya selesai.
+- PDF lama tetap disimpan sebagai histori.
+- Status Follow Up direset.
+- `follow_up_at`, `follow_up_by`, dan `nama_follow_up` direset.
+- Status ACC direset.
+- `acc_at`, `acc_by`, dan `nama_acc` direset.
+- Proses Follow Up dan ACC harus dilakukan kembali.
+
+
+8. REVISI DATA OLEH PERAWAT
+---------------------------
+
+Perawat hanya dapat melakukan revisi setelah Admin memilih action
+"Berikan Akses Edit".
+
+Field yang dapat direvisi:
+- No. Rekam Medis.
+- Nama Karyawan.
+- No. Pegawai.
+- Status Karyawan.
+- Jaminan.
+- Diagnosa.
+- DPJP.
+- Pemeriksaan/Tindakan.
+- Indikasi.
+
+Nama pasien tetap berasal dari data pasien dan tidak boleh diubah melalui revisi.
+
+No. Rekam Medis tetap mengikuti validasi hanya angka maksimal 8 digit.
+
+Setelah revisi dikirim:
+- Sistem menyimpan versi baru.
+- Versi lama tetap tersedia sebagai histori.
+- Sistem membandingkan Pemeriksaan/Tindakan dan Indikasi dengan versi sebelumnya.
+
+Jika Pemeriksaan/Tindakan atau Indikasi berubah:
+- Revisi membutuhkan pemeriksaan Admin.
+- Biaya aktif ditandai perlu diproses ulang.
+- Admin mengisi atau memproses ulang biaya.
+- PDF baru dibuat.
+- Follow Up dan ACC direset.
+
+Jika hanya metadata yang berubah dan Pemeriksaan/Tindakan serta Indikasi tidak
+berubah:
+- Biaya lama dapat digunakan kembali.
+- PDF baru dapat dibuat otomatis.
+- Follow Up dan ACC tetap direset.
+- Admin menerima informasi bahwa perubahan tidak memengaruhi biaya.
+
+
+9. DETAIL SPT ROLE PERAWAT
+--------------------------
+
+Pada role 3/perawat:
+- Kolom Aksi selalu ditampilkan.
+- Icon mata digunakan untuk melihat detail SPT.
+- Detail dibuka dalam modal read-only.
+- Modal menampilkan data pasien, data karyawan, informasi medis, status SPT,
+  status biaya, Follow Up, ACC, seluruh detail tindakan, dan total biaya.
+- Perawat hanya dapat melihat detail SPT miliknya sendiri.
+- Melihat detail tidak mengubah data.
+
+Endpoint detail mengembalikan data JSON setelah pemeriksaan hak akses.
+
+
+10. STRUKTUR DATABASE
+---------------------
+
+Tabel utama: `inp_spt`
+- Menyimpan data pasien dan field utama SPT.
+- Menyimpan status SPT dan status biaya.
+- Menyimpan total biaya.
+- Menyimpan data Follow Up dan ACC.
+- Menyimpan waktu pembuatan PDF.
+- Kolom file lama dibuat nullable karena SPT baru tidak langsung upload dokumen.
+
+Tabel detail: `spt_detail`
+- Menyimpan banyak baris Pemeriksaan/Tindakan.
+- Menyimpan Indikasi.
+- Menyimpan Perkiraan Biaya per baris.
+- Menyimpan urutan detail.
+- Menyimpan user dan waktu pengisian biaya.
+
+SQL migrasi:
+- `assets/app-assets/alter_spt_add_form_fields.sql`
+
+
+11. IMPLEMENTASI YANG SUDAH TERSEDIA
+------------------------------------
+
+- Form tambah SPT tanpa upload dokumen.
+- Validasi No. Rekam Medis hanya angka maksimal 8 digit.
+- Input detail Pemeriksaan/Tindakan dan Indikasi dinamis.
+- Backend simpan Draft dan Ajukan ke Admin.
+- Penyimpanan menggunakan transaksi database.
+- Tabel `spt_detail` untuk data multiple.
+- Notifikasi saat SPT diajukan ke Admin.
+- Kolom Aksi role perawat.
+- Icon mata dan modal detail SPT.
+- Endpoint `spt/detail` dengan pembatasan hak akses.
+- Action Follow Up dan ACC dengan input nama petugas.
+- Tampilan nama petugas Follow Up dan ACC.
+
+
+12. PENGEMBANGAN BERIKUTNYA
+----------------------------
+
+- Backend dan UI Admin untuk mengisi Perkiraan Biaya.
+- Perhitungan total biaya secara real-time dan server-side.
+- Generate PDF otomatis setelah biaya lengkap.
+- Penyimpanan histori versi PDF.
+- Alur revisi biaya Admin.
+- Alur revisi data perawat dengan perbandingan detail.
+- Reset Follow Up dan ACC pada revisi.
+- Notifikasi untuk permintaan revisi dan perubahan status.
+- Pengujian end-to-end dari Draft sampai ACC.

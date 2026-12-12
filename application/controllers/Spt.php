@@ -3,6 +3,8 @@ defined('BASEPATH') or exit('No direct script access allowed');
 
 class Spt extends CI_Controller
 {
+    private $sptPdfCodes = [];
+
     public function __construct()
     {
         parent::__construct();
@@ -59,7 +61,39 @@ class Spt extends CI_Controller
             ? date('d-m-Y', strtotime($spt['tanggal_lahir']))
             : 'tanpa-tanggal-lahir';
 
-        return 'SPT - ' . ($patientName !== '' ? $patientName : 'Dokumen') . ' - ' . $birthDate . '.pdf';
+        $pdfCode = $this->sptPdfCode($spt);
+
+        return 'SPT - ' . ($patientName !== '' ? $patientName : 'Dokumen') . ' - ' . $birthDate
+            . ' - SPT-' . $pdfCode . '.pdf';
+    }
+
+    private function sptPdfCode(array $spt)
+    {
+        $idSpt = (int) ($spt['id_spt'] ?? 0);
+        if (isset($this->sptPdfCodes[$idSpt])) {
+            return $this->sptPdfCodes[$idSpt];
+        }
+
+        $document = $idSpt > 0 ? $this->M_spt->getActiveGeneratedPdfDocument($idSpt) : null;
+        $fileName = trim((string) ($document['file_name'] ?? ''));
+        if (preg_match('/\s-\sSPT-([A-Z]{5})\.pdf$/i', $fileName, $matches)) {
+            $this->sptPdfCodes[$idSpt] = strtoupper($matches[1]);
+            return $this->sptPdfCodes[$idSpt];
+        }
+
+        for ($attempt = 0; $attempt < 20; $attempt++) {
+            $code = '';
+            for ($letter = 0; $letter < 5; $letter++) {
+                $code .= chr(random_int(ord('A'), ord('Z')));
+            }
+
+            if (!$this->M_spt->isSptPdfCodeUsed($code, $idSpt)) {
+                $this->sptPdfCodes[$idSpt] = $code;
+                return $code;
+            }
+        }
+
+        throw new RuntimeException('Kode PDF SPT unik tidak dapat dibuat.');
     }
 
     private function legacySptPdfFilePath($idSpt)

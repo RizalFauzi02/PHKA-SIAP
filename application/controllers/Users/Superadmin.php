@@ -10,6 +10,7 @@ class Superadmin extends CI_Controller
         $this->load->library('excel');
         $this->load->model('M_superadmin');
         $this->load->model('M_pasien');
+        $this->load->model('M_announcement');
         if ($this->session->has_userdata('is_Loggin') != true) {
             redirect('/');
         }
@@ -1548,5 +1549,168 @@ class Superadmin extends CI_Controller
             window.location.href = '" . base_url('users/superadmin/maintenance') . "';
         </script>
     ";
+    }
+
+    public function announcements()
+    {
+        if ((int) $this->session->userdata('is_role') !== 1) {
+            show_error('Akses ditolak.', 403);
+        }
+
+        $this->data['title'] = 'Pengumuman';
+        $this->data['menuSuperAdmin'] = [
+            'Dashboard' => '', 'Status' => '', 'PasienPulang' => '', 'log_WA' => '',
+            'MtcMode' => '', 'Pengumuman' => 'active'
+        ];
+        $this->data['dropdownSuperAdmin'] = ['nav' => '', 'style' => ''];
+        $this->data['linkSuperAdmin'] = ['linkStatusPelayanan' => '', 'linkUser' => '', 'LinkLogUltraMsg' => ''];
+        $this->data['dropdownSuperAdminSubMenu'] = ['nav' => '', 'style' => ''];
+        $this->data['linkSuperAdminSubMenu'] = ['linkDelLogWA' => '', 'linkDelDatPasien' => ''];
+        $this->data['dropdownSuperAdminLaporan'] = ['nav' => '', 'style' => ''];
+        $this->data['linkSuperAdminLap'] = ['linkLapPasien' => '', 'linkLapLog' => '', 'linkLapUser' => ''];
+        $this->data['user'] = $this->M_superadmin->getuser($this->session->userdata('username'))->row_array();
+        $this->data['announcements'] = $this->M_announcement->getAll();
+        $this->data['announcementRoles'] = $this->announcementRoles();
+
+        $this->template->load('template/default/template', 'superadmin/announcement', $this->data);
+    }
+
+    public function announcement_store()
+    {
+        $this->requireSuperadmin();
+
+        $title = trim((string) $this->input->post('title', true));
+        $sender = trim((string) $this->input->post('sender', true));
+        $message = trim((string) $this->input->post('message'));
+        $roles = $this->normaliseAnnouncementRoles($this->input->post('target_roles'));
+        $startsAt = $this->normaliseAnnouncementDate($this->input->post('starts_at', true));
+        $expiresAt = $this->normaliseAnnouncementDate($this->input->post('expires_at', true));
+
+        if ($title === '' || $sender === '' || $message === '' || empty($roles) || !$startsAt || !$expiresAt || strtotime($expiresAt) < strtotime($startsAt)) {
+            $this->session->set_flashdata('error', 'Data pengumuman tidak valid. Pengirim wajib diisi, pilih minimal satu role, dan pastikan waktu kedaluwarsa setelah waktu mulai.');
+            redirect('users/superadmin/announcements');
+        }
+
+        $this->M_announcement->insertAnnouncement([
+            'title' => $title,
+            'sender' => $sender,
+            'message' => $message,
+            'starts_at' => $startsAt,
+            'expires_at' => $expiresAt,
+            'is_active' => 1,
+            'created_by' => (int) $this->session->userdata('id_user'),
+            'created_at' => $this->announcementNow()
+        ], $roles);
+
+        $this->session->set_flashdata('success', 'Pengumuman berhasil dibuat.');
+        redirect('users/superadmin/announcements');
+    }
+
+    public function announcement_toggle()
+    {
+        $this->requireSuperadmin();
+        $id = (int) $this->input->post('id_announcement');
+        $announcement = $this->db->where('id_announcement', $id)->get('announcement')->row_array();
+
+        if (!$announcement) {
+            $this->session->set_flashdata('error', 'Pengumuman tidak ditemukan.');
+        } else {
+            $this->M_announcement->updateAnnouncement($id, [
+                'is_active' => (int) $announcement['is_active'] === 1 ? 0 : 1,
+                'updated_at' => $this->announcementNow()
+            ]);
+            $this->session->set_flashdata('success', 'Status pengumuman berhasil diperbarui.');
+        }
+
+        redirect('users/superadmin/announcements');
+    }
+
+    public function announcement_update()
+    {
+        $this->requireSuperadmin();
+
+        $id = (int) $this->input->post('id_announcement');
+        $title = trim((string) $this->input->post('title', true));
+        $sender = trim((string) $this->input->post('sender', true));
+        $message = trim((string) $this->input->post('message'));
+        $roles = $this->normaliseAnnouncementRoles($this->input->post('target_roles'));
+        $startsAt = $this->normaliseAnnouncementDate($this->input->post('starts_at', true));
+        $expiresAt = $this->normaliseAnnouncementDate($this->input->post('expires_at', true));
+
+        if ($id < 1 || $title === '' || $sender === '' || $message === '' || empty($roles) || !$startsAt || !$expiresAt || strtotime($expiresAt) < strtotime($startsAt)) {
+            $this->session->set_flashdata('error', 'Data pengumuman tidak valid. Pengirim wajib diisi dan pilih minimal satu role.');
+            redirect('users/superadmin/announcements');
+        }
+
+        $this->M_announcement->updateAnnouncement($id, [
+            'title' => $title,
+            'sender' => $sender,
+            'message' => $message,
+            'starts_at' => $startsAt,
+            'expires_at' => $expiresAt,
+            'updated_at' => $this->announcementNow()
+        ], $roles);
+
+        $this->session->set_flashdata('success', 'Pengumuman berhasil diperbarui.');
+        redirect('users/superadmin/announcements');
+    }
+
+    public function announcement_delete()
+    {
+        $this->requireSuperadmin();
+        $this->M_announcement->deleteAnnouncement((int) $this->input->post('id_announcement'));
+        $this->session->set_flashdata('success', 'Pengumuman berhasil dihapus.');
+        redirect('users/superadmin/announcements');
+    }
+
+    private function requireSuperadmin()
+    {
+        if ((int) $this->session->userdata('is_role') !== 1) {
+            show_error('Akses ditolak.', 403);
+        }
+    }
+
+    private function normaliseAnnouncementDate($value)
+    {
+        $value = trim((string) $value);
+        if ($value === '') {
+            return false;
+        }
+
+        $timezone = new DateTimeZone('Asia/Jakarta');
+        $value = str_replace('T', ' ', $value);
+        $date = DateTimeImmutable::createFromFormat('Y-m-d H:i:s', $value, $timezone);
+        if (!$date) {
+            $date = DateTimeImmutable::createFromFormat('Y-m-d H:i', $value, $timezone);
+        }
+
+        return $date ? $date->format('Y-m-d H:i:s') : false;
+    }
+
+    private function announcementNow()
+    {
+        return (new DateTimeImmutable('now', new DateTimeZone('Asia/Jakarta')))->format('Y-m-d H:i:s');
+    }
+
+    private function announcementRoles()
+    {
+        return [
+            1 => 'Superadmin',
+            2 => 'Admin',
+            3 => 'Perawat',
+            4 => 'Farmasi',
+            5 => 'Manajemen'
+        ];
+    }
+
+    private function normaliseAnnouncementRoles($roles)
+    {
+        $allowedRoles = array_keys($this->announcementRoles());
+        $roles = is_array($roles) ? $roles : [$roles];
+        $roles = array_map('intval', $roles);
+        $roles = array_values(array_unique(array_intersect($roles, $allowedRoles)));
+        sort($roles);
+
+        return $roles;
     }
 }

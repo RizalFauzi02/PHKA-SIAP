@@ -2399,6 +2399,7 @@ foreach (($spt ?? []) as $sptRow) {
                             if (typeof pollPendingCostBadge === 'function') {
                                 pollPendingCostBadge();
                             }
+                            window.location.reload();
                         });
                     }).fail(function(xhr) {
                         var response = xhr.responseJSON || {};

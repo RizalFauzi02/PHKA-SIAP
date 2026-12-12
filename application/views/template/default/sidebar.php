@@ -122,6 +122,14 @@
                             <span> SPT </span>
                         </a>
                     </li>
+                    <li class="nav-item">
+                        <a href="<?= base_url('users/superadmin/announcements'); ?>" class="nav-link <?= $menuSuperAdmin['Pengumuman'] ?? ''; ?>">
+                            <i class="icon-megaphone"></i>
+                            <span>
+                                Pengumuman
+                            </span>
+                        </a>
+                    </li>
                 <?php } elseif ($_SESSION['is_role'] == 2) { ?>
                     <!-- ADMIN -->
                     <li class="nav-item">

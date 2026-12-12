@@ -77,6 +77,127 @@
         .spt-notification-empty {
             white-space: normal;
         }
+
+        #announcementToastContainer {
+            position: fixed;
+            top: 62px;
+            right: 20px;
+            z-index: 1060;
+            width: 380px;
+            max-width: calc(100vw - 30px);
+            pointer-events: none;
+        }
+
+        .announcement-toast {
+            position: relative;
+            margin-bottom: 10px;
+            padding: 15px 18px;
+            color: #fff;
+            background: #1976d2;
+            border-radius: 4px;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, .2);
+            pointer-events: auto;
+            animation: announcement-slide-in .35s ease-out both;
+        }
+
+        .announcement-toast-close {
+            position: absolute;
+            top: 7px;
+            right: 10px;
+            padding: 0;
+            border: 0;
+            background: transparent;
+            color: #fff;
+            font-size: 24px;
+            font-weight: 400;
+            line-height: 1;
+            cursor: pointer;
+            opacity: .85;
+        }
+
+        .announcement-toast-close:hover,
+        .announcement-toast-close:focus {
+            color: #fff;
+            opacity: 1;
+            outline: none;
+        }
+
+        .announcement-toast.is-closing {
+            animation: announcement-slide-out .3s ease-in both;
+        }
+
+        .announcement-toast-title {
+            display: block;
+            margin-bottom: 4px;
+            font-size: 20px;
+            font-weight: 700;
+        }
+
+        .announcement-toast-message {
+            display: block;
+            white-space: pre-line;
+            overflow-wrap: anywhere;
+            word-break: break-word;
+            font-size: 20px;
+            line-height: 1.4;
+            color: #fff !important;
+        }
+
+        .announcement-toast-message * {
+            color: #fff !important;
+        }
+
+        .announcement-toast-message p {
+            margin: 0 0 6px;
+        }
+
+        .announcement-toast-message p:last-child {
+            margin-bottom: 0;
+        }
+
+        .announcement-toast-message a {
+            color: #fff !important;
+            text-decoration: underline;
+        }
+
+        .announcement-toast-divider {
+            border: 0;
+            border-top: 1px solid rgba(255, 255, 255, .85);
+            margin: 9px 0;
+        }
+
+        .announcement-toast-created {
+            display: block;
+            margin-top: 9px;
+            color: rgba(255, 255, 255, .78);
+            font-size: 13px;
+        }
+
+        .announcement-toast-created-by {
+            display: block;
+            margin-top: 9px;
+            color: rgba(255, 255, 255, .88);
+            font-size: 13px;
+        }
+
+        @keyframes announcement-slide-in {
+            from { opacity: 0; transform: translate3d(110%, 0, 0); }
+            to { opacity: 1; transform: translate3d(0, 0, 0); }
+        }
+
+        @keyframes announcement-slide-out {
+            from { opacity: 1; transform: translate3d(0, 0, 0); }
+            to { opacity: 0; transform: translate3d(110%, 0, 0); }
+        }
+
+        @media (max-width: 575.98px) {
+            #announcementToastContainer {
+                top: 56px;
+                right: 15px;
+                width: calc(100vw - 30px);
+                min-width: 0;
+            }
+        }
     </style>
 
     <!-- SweetAlert2 -->
@@ -205,6 +326,10 @@
     </div>
     <!-- /main navbar -->
 
+    <?php if ((int) ($_SESSION['is_role'] ?? 0) >= 1 && (int) ($_SESSION['is_role'] ?? 0) <= 5): ?>
+        <div id="announcementToastContainer" aria-live="polite" aria-atomic="true"></div>
+    <?php endif; ?>
+
     <audio id="sptNotificationSound" preload="auto">
         <source src="<?= base_url('assets/app-assets/notif.mp3'); ?>" type="audio/mpeg">
     </audio>
@@ -219,6 +344,85 @@
                 markRead: '<?= base_url('spt_notifications/mark_read'); ?>',
                 spt: '<?= base_url('spt'); ?>'
             };
+
+            <?php if ((int) ($_SESSION['is_role'] ?? 0) >= 1 && (int) ($_SESSION['is_role'] ?? 0) <= 5): ?>
+            var shownAnnouncementIds = {};
+            var announcementUrl = '<?= base_url('announcement/active'); ?>';
+
+            function dismissAnnouncementToast(toast) {
+                if (!toast || toast.hasClass('is-closing')) {
+                    return;
+                }
+                toast.addClass('is-closing');
+                window.setTimeout(function() {
+                    toast.remove();
+                }, 300);
+            }
+
+            function showAnnouncementToast(announcement) {
+                var serverNow = Number(announcement.server_now_timestamp);
+                var expiresAt = Number(announcement.expires_at_timestamp);
+                var remaining = (expiresAt - serverNow) * 1000;
+                if (!isFinite(serverNow) || !isFinite(expiresAt) || remaining <= 0) {
+                    return;
+                }
+
+                var toast = $('<div class="announcement-toast" role="status"></div>');
+                var closeButton = $('<button type="button" class="announcement-toast-close" aria-label="Tutup pengumuman">&times;</button>');
+                closeButton.on('click', function() {
+                    dismissAnnouncementToast(toast);
+                });
+                toast.append(closeButton);
+                toast.append($('<span class="announcement-toast-title"></span>').text(announcement.title || 'Pengumuman'));
+                toast.append($('<hr class="announcement-toast-divider">'));
+                toast.append($('<div class="announcement-toast-message"></div>').html(announcement.message || ''));
+                toast.append($('<hr class="announcement-toast-divider">'));
+                toast.append($('<small class="announcement-toast-created-by"></small>').text('Dibuat Oleh: ' + (announcement.sender_display || announcement.sender || '-') + ' - ' + (announcement.creator_username || '-')));
+                toast.append($('<small class="announcement-toast-created"></small>').text('Dibuat: ' + (announcement.created_at_display || 'Waktu tidak diketahui')));
+                $('#announcementToastContainer').append(toast);
+                scheduleAnnouncementExpiry(toast, remaining);
+            }
+
+            function formatAnnouncementDate(value) {
+                var date = new Date(String(value || '').replace(' ', 'T'));
+                if (isNaN(date.getTime())) {
+                    return 'Waktu tidak diketahui';
+                }
+
+                return date.toLocaleString('id-ID', {
+                    day: '2-digit',
+                    month: '2-digit',
+                    year: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit'
+                });
+            }
+
+            function scheduleAnnouncementExpiry(toast, remaining) {
+                if (remaining <= 0) {
+                    dismissAnnouncementToast(toast);
+                    return;
+                }
+
+                window.setTimeout(function() {
+                    dismissAnnouncementToast(toast);
+                }, Math.min(remaining, 2147483647));
+            }
+
+            function pollAnnouncements() {
+                $.ajax({ url: announcementUrl, type: 'GET', dataType: 'json', cache: false })
+                    .done(function(response) {
+                        if (!response.success) { return; }
+                        (response.announcements || []).forEach(function(announcement) {
+                            var id = String(announcement.id_announcement);
+                            if (!shownAnnouncementIds[id]) {
+                                shownAnnouncementIds[id] = true;
+                                showAnnouncementToast(announcement);
+                            }
+                        });
+                    });
+            }
+            <?php endif; ?>
 
             function playSptNotificationSoundIfNeeded(unreadCount) {
                 if (unreadCount < 1) {
@@ -448,5 +652,9 @@
 
             pollSptNotifications();
             window.setInterval(pollSptNotifications, 5000);
+            <?php if ((int) ($_SESSION['is_role'] ?? 0) >= 1 && (int) ($_SESSION['is_role'] ?? 0) <= 5): ?>
+            pollAnnouncements();
+            window.setInterval(pollAnnouncements, 5000);
+            <?php endif; ?>
         });
     </script>
